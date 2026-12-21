@@ -18,11 +18,36 @@ _IGNORED_PARTS = {
     "dist",
     "node_modules",
 }
+_SUPPORTED_RULE_STRATEGIES = {
+    "claude": frozenset({"inline", "import"}),
+    "antigravity": frozenset({"rules_dir", "gemini_md"}),
+}
 
 
 def lint_workspace(workspace: WorkspaceIR) -> tuple[Diagnostic, ...]:
     """Return stable diagnostics for loaded workspace assets."""
     diagnostics: list[Diagnostic] = []
+    config_path = workspace.root / "rulecraft.toml"
+    for target_name, target_config in workspace.config.targets.items():
+        supported_strategies = _SUPPORTED_RULE_STRATEGIES.get(target_name)
+        strategy = target_config.rule_strategy
+        if (
+            strategy is not None
+            and supported_strategies is not None
+            and strategy not in supported_strategies
+        ):
+            diagnostics.append(
+                Diagnostic(
+                    level="ERROR",
+                    code="INVALID_RULE_STRATEGY",
+                    message=(
+                        f"Unsupported {target_name.capitalize()} rule_strategy {strategy!r}. "
+                        f"Supported values are {', '.join(sorted(supported_strategies))}."
+                    ),
+                    path=config_path,
+                )
+            )
+
     for rule in workspace.rules:
         for pattern in rule.globs:
             normalized = pattern.replace("\\", "/")
