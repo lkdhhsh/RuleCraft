@@ -133,6 +133,21 @@ def test_init_import_rejects_invalid_cursor_frontmatter_before_writing(tmp_path:
     assert not (tmp_path / "rulecraft.toml").exists()
 
 
+def test_init_import_rejects_invalid_cursor_metadata_types_before_writing(tmp_path: Path) -> None:
+    cursor_rule = tmp_path / ".cursor" / "rules" / "invalid-types.mdc"
+    cursor_rule.parent.mkdir(parents=True)
+    cursor_rule.write_text(
+        "---\ndescription: Python\nalwaysApply: false\nglobs: [42]\n---\ncontent\n",
+        encoding="utf-8",
+    )
+
+    result = runner.invoke(app, ["init", "--root", str(tmp_path), "--yes", "--import"])
+
+    assert result.exit_code == 2
+    assert "Cursor globs" in result.stdout
+    assert not (tmp_path / "rulecraft.toml").exists()
+
+
 def test_diff_does_not_read_destination_through_external_symlink(tmp_path: Path) -> None:
     assert runner.invoke(app, ["init", "--root", str(tmp_path), "--yes"]).exit_code == 0
     (tmp_path / ".ai" / "rules" / "style.md").write_text(

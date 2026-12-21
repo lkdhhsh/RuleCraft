@@ -293,15 +293,34 @@ def _prepare_imports(root: Path) -> tuple[tuple[Path, str], ...]:
                     ) from exc
                 if isinstance(parsed_metadata, dict):
                     metadata = parsed_metadata
+                elif parsed_metadata is not None:
+                    raise AssetLoadError(
+                        f"YAML frontmatter in import source {source} must be a mapping"
+                    )
                 body = body[frontmatter_match.end() :]
-        title = str(metadata.get("description") or source.stem.replace("_", " ").replace("-", " "))
+        description = metadata.get("description")
+        if description is not None and not isinstance(description, str):
+            raise AssetLoadError(f"Cursor rule description in {source} must be a string")
+        always_apply = metadata.get("alwaysApply", True)
+        if not isinstance(always_apply, bool):
+            raise AssetLoadError(f"Cursor alwaysApply in {source} must be a boolean")
+        raw_globs = metadata.get("globs")
+        if isinstance(raw_globs, str):
+            imported_globs: list[str] | None = [raw_globs]
+        elif isinstance(raw_globs, list) and all(isinstance(item, str) for item in raw_globs):
+            imported_globs = raw_globs
+        elif raw_globs is None:
+            imported_globs = None
+        else:
+            raise AssetLoadError(f"Cursor globs in {source} must be a string or list of strings")
+        title = description or source.stem.replace("_", " ").replace("-", " ")
         rule_metadata: dict[str, object] = {
             "id": f"imported-{slug}",
             "title": f"Imported {title}",
-            "always_apply": bool(metadata.get("alwaysApply", True)),
+            "always_apply": always_apply,
         }
-        if isinstance(metadata.get("globs"), (list, str)):
-            rule_metadata["globs"] = metadata["globs"]
+        if imported_globs is not None:
+            rule_metadata["globs"] = imported_globs
         frontmatter = (
             "---\n" + yaml.safe_dump(rule_metadata, allow_unicode=True, sort_keys=False) + "---\n\n"
         )

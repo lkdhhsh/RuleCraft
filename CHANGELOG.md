@@ -9,6 +9,7 @@ Initial public release preparation.
 - Reject rule and skill assets that resolve outside the project root through symlinks.
 - Reject legacy import sources outside the project root before initialization writes files.
 - Validate imported Cursor frontmatter and generated destinations before initialization writes files.
+- Reject Cursor metadata with invalid value types during import preflight.
 - Reject initialization write targets that resolve outside the project through symlinks.
 - Prevent `diff` from reading destination files outside the project through symlinks.
 - Avoid reading external file targets while hashing synchronized directory trees.
