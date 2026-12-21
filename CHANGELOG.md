@@ -4,6 +4,7 @@
 
 Initial public release preparation.
 
+- Reject Windows drive-qualified destinations when reading the sync manifest.
 - Add shared `.ai/` configuration and typed loading for rules and skills.
 - Add Cursor, Claude Code, Codex, and Antigravity adapters.
 - Add manifest-backed synchronization with drift and conflict detection.

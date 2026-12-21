@@ -6,7 +6,7 @@ import json
 import os
 import tempfile
 from collections.abc import Mapping
-from pathlib import Path, PurePosixPath
+from pathlib import Path, PurePosixPath, PureWindowsPath
 
 from pydantic import ValidationError
 
@@ -79,8 +79,10 @@ class ManifestStore:
 
 
 def _normalize_destination(path: Path) -> Path:
-    pure = PurePosixPath(path.as_posix().replace("\\", "/"))
-    if pure.is_absolute() or ".." in pure.parts:
+    raw_path = path.as_posix().replace("\\", "/")
+    pure = PurePosixPath(raw_path)
+    windows_path = PureWindowsPath(raw_path)
+    if pure.is_absolute() or windows_path.drive or ".." in pure.parts:
         raise ManifestError(f"Manifest destination must be project-relative: {path}")
     normalized = Path(*[part for part in pure.parts if part not in ("", ".")])
     if not normalized.parts:
