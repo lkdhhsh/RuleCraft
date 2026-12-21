@@ -18,7 +18,7 @@ from rulecraft.core.lint import diagnostic_counts, lint_workspace, load_error_di
 from rulecraft.core.loader import load_workspace
 from rulecraft.core.models import DesiredArtifact, Diagnostic
 from rulecraft.core.planner import Planner, SyncPlan
-from rulecraft.exceptions import RuleCraftError
+from rulecraft.exceptions import AssetLoadError, RuleCraftError
 
 app = typer.Typer(
     help="Manage AI coding-tool rules and skills from a shared source.",
@@ -101,6 +101,8 @@ def init(
     if not yes and not typer.confirm(f"Initialize RuleCraft in {project_root}?", default=True):
         raise typer.Exit()
     try:
+        if import_existing:
+            _validate_import_sources(project_root)
         project_root.mkdir(parents=True, exist_ok=True)
         (project_root / ".ai" / "rules").mkdir(parents=True, exist_ok=True)
         (project_root / ".ai" / "skills").mkdir(parents=True, exist_ok=True)
@@ -116,7 +118,7 @@ def init(
         if import_existing:
             imported = _import_existing(project_root)
             console.print(f"Imported {imported} existing rule file(s).")
-    except OSError as exc:
+    except (OSError, RuleCraftError) as exc:
         console.print(f"[red]Error[/red] Cannot initialize project: {exc}")
         raise typer.Exit(code=2) from exc
     console.print(f"Initialized RuleCraft in {project_root}")
@@ -246,10 +248,12 @@ def _import_existing(root: Path) -> int:
     rules_dir = root / ".ai" / "rules"
     candidates = [root / "CLAUDE.md", root / "AGENTS.md"]
     cursor_rules = root / ".cursor" / "rules"
+    _ensure_import_path_within_root(cursor_rules, root)
     if cursor_rules.is_dir():
         candidates.extend(sorted(cursor_rules.glob("*.mdc")))
     imported = 0
     for source in candidates:
+        _ensure_import_path_within_root(source, root)
         if not source.is_file():
             continue
         slug = re.sub(r"[^a-z0-9-]+", "-", source.stem.casefold()).strip("-") or "imported"
@@ -283,6 +287,26 @@ def _import_existing(root: Path) -> int:
         destination.write_text(frontmatter + body, encoding="utf-8")
         imported += 1
     return imported
+
+
+def _validate_import_sources(root: Path) -> None:
+    """Reject import symlinks that leave the project before initialization writes files."""
+    cursor_rules = root / ".cursor" / "rules"
+    _ensure_import_path_within_root(cursor_rules, root)
+    candidates = [root / "CLAUDE.md", root / "AGENTS.md"]
+    if cursor_rules.is_dir():
+        candidates.extend(sorted(cursor_rules.glob("*.mdc")))
+    for source in candidates:
+        _ensure_import_path_within_root(source, root)
+
+
+def _ensure_import_path_within_root(path: Path, root: Path) -> None:
+    try:
+        resolved_path = path.resolve()
+    except (OSError, RuntimeError) as exc:
+        raise AssetLoadError(f"Cannot resolve import source {path}: {exc}") from exc
+    if not resolved_path.is_relative_to(root):
+        raise AssetLoadError(f"Import source escapes the project root: {path}")
 
 
 def _artifact_diffs(

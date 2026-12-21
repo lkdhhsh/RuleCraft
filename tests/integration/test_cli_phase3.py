@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import pytest
 from typer.testing import CliRunner
 
 from rulecraft.cli import app
@@ -41,6 +42,41 @@ def test_init_imports_legacy_instruction_files(tmp_path: Path) -> None:
     assert "Use type hints." in imported_cursor_text
     assert "always_apply: false" in imported_cursor_text
     assert "src/**/*.py" in imported_cursor_text
+
+
+def test_init_import_rejects_legacy_file_symlink_outside_project(tmp_path: Path) -> None:
+    outside_file = tmp_path.parent / f"{tmp_path.name}-outside-claude.md"
+    outside_file.write_text("Private external instructions\n", encoding="utf-8")
+    try:
+        (tmp_path / "CLAUDE.md").symlink_to(outside_file)
+    except OSError as exc:
+        pytest.skip(f"File symlink creation is unavailable: {exc}")
+
+    result = runner.invoke(app, ["init", "--root", str(tmp_path), "--yes", "--import"])
+
+    assert result.exit_code == 2
+    assert "Import source escapes the project root" in result.stdout
+    assert not (tmp_path / ".ai" / "rules" / "imported-claude.md").exists()
+    assert not (tmp_path / "rulecraft.toml").exists()
+
+
+def test_init_import_rejects_cursor_rules_directory_symlink_outside_project(tmp_path: Path) -> None:
+    outside_dir = tmp_path.parent / f"{tmp_path.name}-outside-cursor-rules"
+    outside_dir.mkdir()
+    (outside_dir / "private.mdc").write_text("External cursor rule\n", encoding="utf-8")
+    cursor_rules = tmp_path / ".cursor" / "rules"
+    cursor_rules.parent.mkdir()
+    try:
+        cursor_rules.symlink_to(outside_dir, target_is_directory=True)
+    except OSError as exc:
+        pytest.skip(f"Directory symlink creation is unavailable: {exc}")
+
+    result = runner.invoke(app, ["init", "--root", str(tmp_path), "--yes", "--import"])
+
+    assert result.exit_code == 2
+    assert "Import source escapes the project root" in result.stdout
+    assert not (tmp_path / ".ai" / "rules" / "imported-private.md").exists()
+    assert not (tmp_path / "rulecraft.toml").exists()
 
 
 def test_status_json_shows_create_without_writing(tmp_path: Path) -> None:
