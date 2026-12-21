@@ -15,6 +15,7 @@ from rulecraft.core.models import (
     TargetConfig,
     WorkspaceIR,
 )
+from rulecraft.exceptions import ConfigLoadError
 
 
 class ClaudeAdapter:
@@ -34,7 +35,7 @@ class ClaudeAdapter:
                 applicable_rules(ir, self.name), "CLAUDE.md"
             )
         else:
-            raise ValueError(f"Unsupported Claude rule_strategy {strategy!r}")
+            raise ConfigLoadError(f"Unsupported Claude rule_strategy {strategy!r}")
         artifacts = [rendered_artifact("CLAUDE.md", self.name, rules_content, diagnostics)]
         artifacts.extend(skills_for_target(ir, self.name))
         return artifacts

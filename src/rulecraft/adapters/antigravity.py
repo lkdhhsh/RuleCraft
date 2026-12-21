@@ -11,6 +11,7 @@ from rulecraft.adapters.base import (
     skills_for_target,
 )
 from rulecraft.core.models import DesiredArtifact, Diagnostic, RuleDoc, TargetConfig, WorkspaceIR
+from rulecraft.exceptions import ConfigLoadError
 
 MAX_RULE_BYTES = 24 * 1024
 
@@ -64,7 +65,7 @@ class AntigravityAdapter:
                     )
                 )
         else:
-            raise ValueError(f"Unsupported Antigravity rule_strategy {strategy!r}")
+            raise ConfigLoadError(f"Unsupported Antigravity rule_strategy {strategy!r}")
         artifacts.extend(skills_for_target(ir, self.name))
         return artifacts
 

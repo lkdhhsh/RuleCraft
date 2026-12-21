@@ -254,3 +254,27 @@ def test_lint_reports_invalid_workspace(tmp_path: Path) -> None:
 
     assert result.exit_code == 1
     assert "INVALID_WORKSPACE" in result.stdout
+
+
+@pytest.mark.parametrize(
+    ("target", "strategy", "expected"),
+    [
+        ("claude", "unsupported", "Unsupported Claude rule_strategy"),
+        ("antigravity", "unsupported", "Unsupported Antigravity rule_strategy"),
+    ],
+)
+@pytest.mark.parametrize("command", ["sync", "status", "diff"])
+def test_cli_reports_unsupported_target_rule_strategy(
+    tmp_path: Path, target: str, strategy: str, expected: str, command: str
+) -> None:
+    (tmp_path / "rulecraft.toml").write_text(
+        f'schema_version = "1"\n[targets.{target}]\nenabled = true\nrule_strategy = "{strategy}"\n',
+        encoding="utf-8",
+    )
+
+    result = runner.invoke(app, [command, "--root", str(tmp_path)])
+
+    assert result.exit_code == 2
+    assert expected in result.stdout
+    assert isinstance(result.exception, SystemExit)
+    assert result.exception.code == 2
