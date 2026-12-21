@@ -38,7 +38,10 @@ def main() -> None:
             f"{rulecraft.__version__}"
         )
     if len(sys.argv) > 1:
-        _check_artifact(Path(sys.argv[1]))
+        expected_version = os.environ.get("RULECRAFT_EXPECTED_VERSION")
+        if not expected_version:
+            raise RuntimeError("RULECRAFT_EXPECTED_VERSION must be set for artifact checks")
+        _check_artifact(Path(sys.argv[1]), expected_version)
     with tempfile.TemporaryDirectory(prefix="rulecraft-smoke-") as directory:
         root = Path(directory)
         initialized = run_cli("init", "--root", str(root), "--yes")
@@ -52,7 +55,7 @@ def main() -> None:
             raise RuntimeError(status.stdout + status.stderr)
 
 
-def _check_artifact(path: Path) -> None:
+def _check_artifact(path: Path, expected_version: str) -> None:
     if path.suffix == ".whl":
         with ZipFile(path) as archive:
             members = archive.namelist()
@@ -78,7 +81,7 @@ def _check_artifact(path: Path) -> None:
             license_file = archive.extractfile(license_member) if license_member else None
             license_text = license_file.read().decode("utf-8") if license_file else ""
     artifact_metadata = message_from_bytes(metadata_bytes)
-    if artifact_metadata.get("Version") != "0.1.0":
+    if artifact_metadata.get("Version") != expected_version:
         raise RuntimeError(f"Unexpected artifact version: {artifact_metadata.get('Version')}")
     if artifact_metadata.get("License-Expression") != "MIT" or "MIT License" not in license_text:
         raise RuntimeError("The release artifact is missing its MIT license metadata or file")

@@ -226,7 +226,7 @@ rulecraft/
 | `DesiredArtifact` | `dest_path`, `owners`, `kind` (`rendered` \| `mirror_file` \| `mirror_dir`), `content` 或 `source_path`, `expected_hash`, `diagnostics` | Adapter 计算出的期望输出产物；`owners` 是声明该路径的目标集合 |
 | `ManifestEntry` | `dest_path`, `owners`, `mode`, `source_hash`, `artifact_hash`, `synced_at` | 上一次成功同步时的状态快照；`owners` 为当前共享该路径的启用目标 |
 | `PlannedAction` | `action_type` (`CREATE` \| `UPDATE` \| `SKIP` \| `CONFLICT` \| `DELETE`), `dest_path`, `reason`, `artifact`, `diagnostics` | Planner 产出的单步执行计划，供 `--dry-run` 与 `engine` 消费 |
-| `ImportCandidate` / `ImportResult` | 候选资产、来源路径、诊断；候选列表与汇总诊断 | `init --import` 展示并确认后写入 `.ai/` |
+| `ImportCandidate` / `ImportResult` | 候选资产、来源路径、诊断；候选列表与汇总诊断 | 当前 `init --import` 预检候选并直接写入 `.ai/`，不逐条确认 |
 
 ---
 
@@ -256,7 +256,7 @@ class ToolAdapter(Protocol):
 - **纯函数规划**：`plan_artifacts` 只做内存计算不写磁盘，因此极易进行单元测试，且天然支持 `--dry-run` 和 `diff`。
 - **适配器注册机制**：MVP 中 `AdapterRegistry` 显式注册 4 个内置适配器。注册接口保持稳定，第三方 `entry_points` 自动发现留待后续版本实现。
 
-`ImportCandidate` 包含识别到的资产与来源路径，`ImportResult` 汇总候选和诊断。`init --import` 展示候选内容并由用户确认后写入 `.ai/`；重复 ID、无法识别的字段或内容冲突都保留为诊断，不静默丢弃。首个 MVP 可先实现 Cursor 与 Claude 的导入，其余适配器返回“不支持导入”的提示。
+`ImportCandidate` 包含识别到的资产与来源路径，`ImportResult` 汇总候选和诊断。当前 `init --import` 会预检已有 `CLAUDE.md`、`AGENTS.md` 和 Cursor `.mdc` 文件，再自动写入可识别内容。导入前会校验路径和 Cursor frontmatter，已有导入目标会跳过，不覆盖已有文件。CLI 报告导入数量，不提供逐条交互确认。
 
 #### 内置适配器映射规范
 

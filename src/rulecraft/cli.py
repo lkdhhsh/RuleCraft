@@ -83,6 +83,11 @@ def sync(
     if result.dry_run:
         console.print("Dry run complete. No files were written.")
     if result.conflicts:
+        console.print(
+            "Resolve conflicts by reviewing `rulecraft diff`. "
+            "After confirming that overwriting manual changes is intended, "
+            "rerun `rulecraft sync --force`."
+        )
         raise typer.Exit(code=1)
 
 

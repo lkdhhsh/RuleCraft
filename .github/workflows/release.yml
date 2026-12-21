@@ -27,17 +27,28 @@ jobs:
       - name: Verify release tag and package version
         env:
           RELEASE_TAG: ${{ github.ref_name }}
-        run: |
-          python -c 'import os, re, tomllib; from pathlib import Path; tag = os.environ["RELEASE_TAG"]; version = tomllib.loads(Path("pyproject.toml").read_text(encoding="utf-8"))["project"]["version"]; assert re.fullmatch(r"v[0-9]+[.][0-9]+[.][0-9]+(?:a[0-9]+|b[0-9]+|rc[0-9]+)?", tag), f"Invalid release tag: {tag}"; assert tag[1:] == version, f"Tag {tag} does not match project version {version}"'
+        run: python scripts/check_release_tag.py
 
       - name: Build distributions
         run: uv build
 
       - name: Smoke test wheel
-        run: uv run --isolated --no-project --with dist/*.whl tests/smoke_test.py dist/rulecraft-0.1.0-py3-none-any.whl
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          version="${RELEASE_TAG#v}"
+          export RULECRAFT_EXPECTED_VERSION="$version"
+          wheel="dist/rulecraft-${version}-py3-none-any.whl"
+          uv run --isolated --no-project --with dist/*.whl tests/smoke_test.py "$wheel"
 
       - name: Smoke test source distribution
-        run: uv run --isolated --no-project --with dist/*.tar.gz tests/smoke_test.py dist/rulecraft-0.1.0.tar.gz
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          version="${RELEASE_TAG#v}"
+          export RULECRAFT_EXPECTED_VERSION="$version"
+          sdist="dist/rulecraft-${version}.tar.gz"
+          uv run --isolated --no-project --with "$sdist" tests/smoke_test.py "$sdist"
 
       - name: Upload distributions
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1

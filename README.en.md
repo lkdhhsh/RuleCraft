@@ -20,12 +20,22 @@ Python 3.11 or newer.
 
 ## Quick start
 
-Install RuleCraft from a local checkout:
+After `0.1.0` is published to PyPI, install it with:
 
 ```bash
+uv tool install rulecraft
+```
+
+Before the first release, install from source:
+
+```bash
+git clone https://github.com/lkdhhsh/RuleCraft.git
+cd RuleCraft
 uv tool install .
 rulecraft init --yes
 ```
+
+`init --yes` creates the project configuration and `.ai/` directories in the current directory. To import existing instruction files, run `rulecraft init --import`. This option automatically writes recognized `CLAUDE.md`, `AGENTS.md`, and Cursor `.mdc` rules into `.ai/rules/` without prompting for each file.
 
 Create a rule at `.ai/rules/python.md`:
 
@@ -41,16 +51,19 @@ globs:
 Use type annotations and keep functions focused.
 ```
 
-Preview and inspect the synchronization plan, then apply it:
+Check the rules and preview the synchronization plan first. `lint`, `status`, `diff`, and `sync --dry-run` do not write target files. Apply the plan with `sync` after reviewing it:
 
 ```bash
 rulecraft lint
 rulecraft status
 rulecraft diff
+rulecraft sync --dry-run
 rulecraft sync
 ```
 
-`rulecraft init --import` imports existing `CLAUDE.md`, `AGENTS.md`, and Cursor `.mdc` files. Cursor `globs` and `alwaysApply` metadata are retained.
+The starter configuration enables Cursor, Claude Code, Codex, and Antigravity with `symlink` mode. Disable targets you do not use in `rulecraft.toml`, or override the configuration for one run with `--target` and `--mode`. If a conflict appears, inspect the destination with `rulecraft diff`. Use `rulecraft sync --force` only after confirming that replacing the manual changes is intended.
+
+Imports retain Cursor `globs` and `alwaysApply` metadata. Existing `imported-*` destination files are skipped and are not overwritten.
 
 ## Commands
 

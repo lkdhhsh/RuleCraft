@@ -4,6 +4,9 @@
 
 Initial public release preparation.
 
+This section is maintained manually for the first release. Starting with `v0.1.0`, Release Please
+will open version pull requests and update this changelog from Conventional Commits.
+
 - Reject sync and manifest paths that escape the project through symlinked directories.
 - Reject source directories that resolve outside the project root.
 - Reject rule and skill assets that resolve outside the project root through symlinks.

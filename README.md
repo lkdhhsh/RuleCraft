@@ -20,12 +20,22 @@ Python 3.11 或更高版本。
 
 ## 快速开始
 
-从本地源码安装 RuleCraft：
+PyPI 发布 `0.1.0` 后，可直接安装：
 
 ```bash
+uv tool install rulecraft
+```
+
+发布前，从源码安装：
+
+```bash
+git clone https://github.com/lkdhhsh/RuleCraft.git
+cd RuleCraft
 uv tool install .
 rulecraft init --yes
 ```
+
+`init --yes` 会在当前目录创建配置和 `.ai/` 目录。若要导入现有指令文件，使用 `rulecraft init --import`。此选项会自动把识别到的 `CLAUDE.md`、`AGENTS.md` 和 Cursor `.mdc` 规则写入 `.ai/rules/`，不会逐条询问确认。
 
 在 `.ai/rules/python.md` 中创建一条规则：
 
@@ -41,16 +51,19 @@ globs:
 Use type annotations and keep functions focused.
 ```
 
-先预览并检查同步计划，再执行同步：
+先检查规则并预览同步计划。`lint`、`status`、`diff` 和 `sync --dry-run` 不会写入目标文件，确认计划后再执行同步：
 
 ```bash
 rulecraft lint
 rulecraft status
 rulecraft diff
+rulecraft sync --dry-run
 rulecraft sync
 ```
 
-`rulecraft init --import` 可以导入已有的 `CLAUDE.md`、`AGENTS.md` 和 Cursor `.mdc` 文件，并保留 Cursor 规则中的 `globs` 与 `alwaysApply` 元数据。
+初始化配置默认启用 Cursor、Claude Code、Codex 和 Antigravity，并使用 `symlink` 模式。可在 `rulecraft.toml` 中关闭不需要的目标，或在同步时使用 `--target` 与 `--mode` 覆盖配置。发生冲突时先用 `rulecraft diff` 检查目标文件。只有确认覆盖手工修改后，才使用 `rulecraft sync --force`。
+
+导入会保留 Cursor 规则中的 `globs` 与 `alwaysApply` 元数据。已有的 `imported-*` 目标文件会跳过，不会覆盖。
 
 ## 命令
 
