@@ -207,6 +207,34 @@ def test_diff_shows_source_update_after_sync(tmp_path: Path) -> None:
     assert "+Use spaces." in result.stdout
 
 
+def test_diff_shows_nested_skill_file_addition_update_and_removal(tmp_path: Path) -> None:
+    assert runner.invoke(app, ["init", "--root", str(tmp_path), "--yes"]).exit_code == 0
+    skill_dir = tmp_path / ".ai" / "skills" / "review"
+    skill_dir.mkdir(parents=True)
+    entry_file = skill_dir / "SKILL.md"
+    removed_file = skill_dir / "references" / "old.md"
+    entry_file.write_text("---\nname: review\n---\nBefore\n", encoding="utf-8")
+    removed_file.parent.mkdir()
+    removed_file.write_text("Removed guidance\n", encoding="utf-8")
+    assert runner.invoke(app, ["sync", "--root", str(tmp_path), "--mode", "copy"]).exit_code == 0
+
+    entry_file.write_text("---\nname: review\n---\nAfter\n", encoding="utf-8")
+    removed_file.unlink()
+    added_file = skill_dir / "scripts" / "new.md"
+    added_file.parent.mkdir()
+    added_file.write_text("New guidance\n", encoding="utf-8")
+
+    result = runner.invoke(app, ["diff", "--root", str(tmp_path), "--target", "claude"])
+
+    assert result.exit_code == 0
+    assert "+After" in result.stdout
+    assert "-Before" in result.stdout
+    assert "new.md" in result.stdout
+    assert "+New guidance" in result.stdout
+    assert "old.md" in result.stdout
+    assert "-Removed guidance" in result.stdout
+
+
 def test_lint_reports_unmatched_glob_and_strict_exit_code(tmp_path: Path) -> None:
     runner.invoke(app, ["init", "--root", str(tmp_path), "--yes"])
     rule = tmp_path / ".ai" / "rules" / "style.md"
