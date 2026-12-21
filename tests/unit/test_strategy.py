@@ -72,6 +72,25 @@ def test_replace_path_restores_backup_when_staged_move_fails(
     assert not list(tmp_path.glob("*.bak"))
 
 
+def test_rendered_file_write_failure_cleans_staging_and_preserves_destination(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    destination = tmp_path / "generated.md"
+    destination.write_text("old", encoding="utf-8")
+    artifact = rendered_artifact("generated.md", "test", "new")
+
+    def fail_fsync(file_descriptor: int) -> None:
+        raise OSError("disk flush failed")
+
+    monkeypatch.setattr("rulecraft.fs.strategy.os.fsync", fail_fsync)
+
+    with pytest.raises(SyncError, match="Cannot write rendered artifact"):
+        SyncStrategy().materialize(artifact, destination, "copy")
+
+    assert destination.read_text(encoding="utf-8") == "old"
+    assert not list(tmp_path.glob(".generated.md-*.tmp"))
+
+
 def test_auto_strategy_falls_back_to_copy(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     source = tmp_path / "source"
     source.mkdir()

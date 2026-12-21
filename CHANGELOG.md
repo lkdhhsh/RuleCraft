@@ -13,6 +13,7 @@ Initial public release preparation.
 - Prevent `diff` from reading destination files outside the project through symlinks.
 - Avoid reading external file targets while hashing synchronized directory trees.
 - Clean staged files when atomic replacement fails before destination backup.
+- Report rendered artifact write failures as sync errors and clean their temporary files.
 - Reject Windows drive-qualified destinations when reading the sync manifest.
 - Add shared `.ai/` configuration and typed loading for rules and skills.
 - Add Cursor, Claude Code, Codex, and Antigravity adapters.

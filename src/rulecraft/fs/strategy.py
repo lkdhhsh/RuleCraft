@@ -52,18 +52,24 @@ class SyncStrategy:
             shutil.rmtree(destination)
 
     def _replace_with_file(self, destination: Path, content: bytes) -> None:
-        with tempfile.NamedTemporaryFile(
-            mode="wb",
-            dir=destination.parent,
-            prefix=f".{destination.name}-",
-            suffix=".tmp",
-            delete=False,
-        ) as temporary_file:
-            temporary_file.write(content)
-            temporary_file.flush()
-            os.fsync(temporary_file.fileno())
-            temporary_path = Path(temporary_file.name)
-        self._replace_path(destination, temporary_path)
+        temporary_path: Path | None = None
+        try:
+            with tempfile.NamedTemporaryFile(
+                mode="wb",
+                dir=destination.parent,
+                prefix=f".{destination.name}-",
+                suffix=".tmp",
+                delete=False,
+            ) as temporary_file:
+                temporary_path = Path(temporary_file.name)
+                temporary_file.write(content)
+                temporary_file.flush()
+                os.fsync(temporary_file.fileno())
+            self._replace_path(destination, temporary_path)
+        except OSError as exc:
+            if temporary_path is not None:
+                self._remove_staging_path(temporary_path)
+            raise SyncError(f"Cannot write rendered artifact at {destination}: {exc}") from exc
 
     def _replace_with_symlink(self, destination: Path, source: Path) -> None:
         temporary_path = destination.parent / f".{destination.name}-{uuid.uuid4().hex}.link"
