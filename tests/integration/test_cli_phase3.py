@@ -55,7 +55,7 @@ def test_init_import_rejects_legacy_file_symlink_outside_project(tmp_path: Path)
     result = runner.invoke(app, ["init", "--root", str(tmp_path), "--yes", "--import"])
 
     assert result.exit_code == 2
-    assert "Import source escapes the project root" in result.stdout
+    assert "Import path escapes the project root" in result.stdout
     assert not (tmp_path / ".ai" / "rules" / "imported-claude.md").exists()
     assert not (tmp_path / "rulecraft.toml").exists()
 
@@ -74,7 +74,7 @@ def test_init_import_rejects_cursor_rules_directory_symlink_outside_project(tmp_
     result = runner.invoke(app, ["init", "--root", str(tmp_path), "--yes", "--import"])
 
     assert result.exit_code == 2
-    assert "Import source escapes the project root" in result.stdout
+    assert "Import path escapes the project root" in result.stdout
     assert not (tmp_path / ".ai" / "rules" / "imported-private.md").exists()
     assert not (tmp_path / "rulecraft.toml").exists()
 
@@ -100,6 +100,37 @@ def test_init_rejects_write_path_symlink_outside_project(tmp_path: Path, link_na
         assert outside.read_text(encoding="utf-8") == "keep this file unchanged\n"
     else:
         assert list(outside.iterdir()) == []
+
+
+def test_init_import_rejects_dangling_destination_symlink_outside_project(tmp_path: Path) -> None:
+    (tmp_path / "CLAUDE.md").write_text("Use focused tests.\n", encoding="utf-8")
+    rules_dir = tmp_path / ".ai" / "rules"
+    rules_dir.mkdir(parents=True)
+    outside_target = tmp_path.parent / f"{tmp_path.name}-missing-external-rule.md"
+    destination = rules_dir / "imported-claude.md"
+    try:
+        destination.symlink_to(outside_target)
+    except OSError as exc:
+        pytest.skip(f"File symlink creation is unavailable: {exc}")
+
+    result = runner.invoke(app, ["init", "--root", str(tmp_path), "--yes", "--import"])
+
+    assert result.exit_code == 2
+    assert "Import path escapes the project root" in result.stdout
+    assert not outside_target.exists()
+    assert not (tmp_path / "rulecraft.toml").exists()
+
+
+def test_init_import_rejects_invalid_cursor_frontmatter_before_writing(tmp_path: Path) -> None:
+    cursor_rule = tmp_path / ".cursor" / "rules" / "broken.mdc"
+    cursor_rule.parent.mkdir(parents=True)
+    cursor_rule.write_text("---\ndescription: [broken\n---\ncontent\n", encoding="utf-8")
+
+    result = runner.invoke(app, ["init", "--root", str(tmp_path), "--yes", "--import"])
+
+    assert result.exit_code == 2
+    assert "Invalid YAML frontmatter in import source" in result.stdout
+    assert not (tmp_path / "rulecraft.toml").exists()
 
 
 def test_status_json_shows_create_without_writing(tmp_path: Path) -> None:

@@ -8,6 +8,7 @@ Initial public release preparation.
 - Reject source directories that resolve outside the project root.
 - Reject rule and skill assets that resolve outside the project root through symlinks.
 - Reject legacy import sources outside the project root before initialization writes files.
+- Validate imported Cursor frontmatter and generated destinations before initialization writes files.
 - Reject initialization write targets that resolve outside the project through symlinks.
 - Reject Windows drive-qualified destinations when reading the sync manifest.
 - Add shared `.ai/` configuration and typed loading for rules and skills.

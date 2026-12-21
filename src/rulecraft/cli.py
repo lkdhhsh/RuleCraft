@@ -107,8 +107,7 @@ def init(
         raise typer.Exit()
     try:
         _validate_init_paths(project_root)
-        if import_existing:
-            _validate_import_sources(project_root)
+        prepared_imports = _prepare_imports(project_root) if import_existing else ()
         project_root.mkdir(parents=True, exist_ok=True)
         (project_root / ".ai" / "rules").mkdir(parents=True, exist_ok=True)
         (project_root / ".ai" / "skills").mkdir(parents=True, exist_ok=True)
@@ -122,8 +121,10 @@ def init(
             with ignore_path.open("a", encoding="utf-8", newline="\n") as ignore_file:
                 ignore_file.write(("\n" if ignore_path.stat().st_size else "") + ignore_line + "\n")
         if import_existing:
-            imported = _import_existing(project_root)
-            console.print(f"Imported {imported} existing rule file(s).")
+            for destination, content in prepared_imports:
+                _ensure_import_path_within_root(destination, project_root)
+                destination.write_text(content, encoding="utf-8")
+            console.print(f"Imported {len(prepared_imports)} existing rule file(s).")
     except (OSError, RuleCraftError) as exc:
         console.print(f"[red]Error[/red] Cannot initialize project: {exc}")
         raise typer.Exit(code=2) from exc
@@ -249,24 +250,29 @@ def _starter_config() -> str:
     )
 
 
-def _import_existing(root: Path) -> int:
-    """Import legacy instruction files as shared always-on rules."""
+def _prepare_imports(root: Path) -> tuple[tuple[Path, str], ...]:
+    """Validate and render legacy imports before initialization writes project files."""
     rules_dir = root / ".ai" / "rules"
     candidates = [root / "CLAUDE.md", root / "AGENTS.md"]
     cursor_rules = root / ".cursor" / "rules"
     _ensure_import_path_within_root(cursor_rules, root)
     if cursor_rules.is_dir():
         candidates.extend(sorted(cursor_rules.glob("*.mdc")))
-    imported = 0
+    prepared: list[tuple[Path, str]] = []
+    planned_destinations: set[Path] = set()
     for source in candidates:
         _ensure_import_path_within_root(source, root)
         if not source.is_file():
             continue
         slug = re.sub(r"[^a-z0-9-]+", "-", source.stem.casefold()).strip("-") or "imported"
         destination = rules_dir / f"imported-{slug}.md"
-        if destination.exists():
+        _ensure_import_path_within_root(destination, root)
+        if destination.exists() or destination.is_symlink() or destination in planned_destinations:
             continue
-        body = source.read_text(encoding="utf-8")
+        try:
+            body = source.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError) as exc:
+            raise AssetLoadError(f"Cannot read import source {source}: {exc}") from exc
         metadata: dict[str, object] = {}
         if source.suffix == ".mdc" and body.startswith("---"):
             frontmatter_match = re.match(
@@ -275,7 +281,12 @@ def _import_existing(root: Path) -> int:
                 re.DOTALL,
             )
             if frontmatter_match is not None:
-                parsed_metadata = yaml.safe_load(frontmatter_match.group("metadata"))
+                try:
+                    parsed_metadata = yaml.safe_load(frontmatter_match.group("metadata"))
+                except yaml.YAMLError as exc:
+                    raise AssetLoadError(
+                        f"Invalid YAML frontmatter in import source {source}: {exc}"
+                    ) from exc
                 if isinstance(parsed_metadata, dict):
                     metadata = parsed_metadata
                 body = body[frontmatter_match.end() :]
@@ -290,20 +301,9 @@ def _import_existing(root: Path) -> int:
         frontmatter = (
             "---\n" + yaml.safe_dump(rule_metadata, allow_unicode=True, sort_keys=False) + "---\n\n"
         )
-        destination.write_text(frontmatter + body, encoding="utf-8")
-        imported += 1
-    return imported
-
-
-def _validate_import_sources(root: Path) -> None:
-    """Reject import symlinks that leave the project before initialization writes files."""
-    cursor_rules = root / ".cursor" / "rules"
-    _ensure_import_path_within_root(cursor_rules, root)
-    candidates = [root / "CLAUDE.md", root / "AGENTS.md"]
-    if cursor_rules.is_dir():
-        candidates.extend(sorted(cursor_rules.glob("*.mdc")))
-    for source in candidates:
-        _ensure_import_path_within_root(source, root)
+        prepared.append((destination, frontmatter + body))
+        planned_destinations.add(destination)
+    return tuple(prepared)
 
 
 def _validate_init_paths(root: Path) -> None:
@@ -331,7 +331,7 @@ def _ensure_import_path_within_root(path: Path, root: Path) -> None:
     except (OSError, RuntimeError) as exc:
         raise AssetLoadError(f"Cannot resolve import source {path}: {exc}") from exc
     if not resolved_path.is_relative_to(root):
-        raise AssetLoadError(f"Import source escapes the project root: {path}")
+        raise AssetLoadError(f"Import path escapes the project root: {path}")
 
 
 def _artifact_diffs(

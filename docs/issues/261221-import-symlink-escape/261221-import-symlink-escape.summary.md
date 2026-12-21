@@ -6,11 +6,11 @@
 
 ## Change
 
-Import source paths and initialization write targets are resolved and checked against the project root before initialization writes its config or directories. The import routine repeats its checks before reading candidates. Rejected paths leave the project uninitialized.
+Import source paths and generated rule destinations are resolved and checked against the project root before initialization writes its config or directories. Legacy files are read and Cursor frontmatter is parsed during preflight. Invalid YAML, unreadable input, or unsafe destinations abort initialization without creating the project skeleton.
 
 ## Validation
 
-- `uv run pytest --cov=rulecraft --cov-fail-under=85` — 47 passed, 85.86% coverage.
+- `uv run pytest --cov=rulecraft --cov-fail-under=85` — 49 passed, 85.67% coverage.
 - `uv run ruff check .` — passed.
 - `uv run ruff format --check .` — passed.
 - `uv run mypy src/` — passed.
