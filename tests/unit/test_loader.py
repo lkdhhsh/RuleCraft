@@ -63,6 +63,18 @@ def test_load_config_reports_invalid_toml(tmp_path: Path) -> None:
         load_config(config_path)
 
 
+def test_load_workspace_rejects_config_symlink_outside_project(tmp_path: Path) -> None:
+    outside_config = tmp_path.parent / f"{tmp_path.name}-external-config.toml"
+    outside_config.write_text('schema_version = "1"\n', encoding="utf-8")
+    try:
+        (tmp_path / "rulecraft.toml").symlink_to(outside_config)
+    except OSError as exc:
+        pytest.skip(f"File symlink creation is unavailable: {exc}")
+
+    with pytest.raises(ConfigLoadError, match="must resolve within the project root"):
+        load_workspace(tmp_path)
+
+
 def test_load_workspace_parses_rules_and_skill_files(tmp_path: Path) -> None:
     _write_project(tmp_path)
     rule_path = tmp_path / ".ai" / "rules" / "backend" / "python.md"

@@ -40,7 +40,14 @@ def load_config(path: Path) -> RuleCraftConfig:
 def load_workspace(root: Path) -> WorkspaceIR:
     """Load the project configuration and all supported ``.ai`` assets."""
     project_root = root.expanduser().resolve()
-    config = load_config(project_root / "rulecraft.toml")
+    config_path = project_root / "rulecraft.toml"
+    try:
+        resolved_config_path = config_path.resolve()
+    except (OSError, RuntimeError) as exc:
+        raise ConfigLoadError(f"Cannot resolve configuration at {config_path}: {exc}") from exc
+    if not resolved_config_path.is_relative_to(project_root):
+        raise ConfigLoadError("rulecraft.toml must resolve within the project root")
+    config = load_config(config_path)
     source_dir_value = config.project.source_dir
     source_dir = Path(source_dir_value)
     if source_dir.is_absolute() or PureWindowsPath(source_dir_value).drive:
