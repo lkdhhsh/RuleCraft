@@ -10,9 +10,7 @@ from rulecraft.exceptions import ManifestError
 
 
 @pytest.mark.parametrize("destination", ["C:/outside.txt", "C:outside.txt"])
-def test_manifest_rejects_windows_drive_destinations(
-    tmp_path: Path, destination: str
-) -> None:
+def test_manifest_rejects_windows_drive_destinations(tmp_path: Path, destination: str) -> None:
     manifest_path = tmp_path / ".rulecraft" / "manifest.json"
     manifest_path.parent.mkdir()
     manifest_path.write_text(
