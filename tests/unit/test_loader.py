@@ -1,0 +1,163 @@
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+from typer.testing import CliRunner
+
+from rulecraft.cli import app
+from rulecraft.core.loader import load_config, load_workspace
+from rulecraft.exceptions import AssetLoadError, ConfigLoadError
+
+runner = CliRunner()
+
+
+def _write_project(root: Path) -> None:
+    (root / "rulecraft.toml").write_text(
+        'schema_version = "1"\n'
+        '\n[project]\nname = "demo"\nsource_dir = ".ai"\n'
+        '\n[sync]\nmode = "copy"\nprune = true\n'
+        "\n[targets.cursor]\nenabled = true\n",
+        encoding="utf-8",
+    )
+
+
+def test_load_config_applies_defaults_and_parses_targets(tmp_path: Path) -> None:
+    _write_project(tmp_path)
+
+    config = load_config(tmp_path / "rulecraft.toml")
+
+    assert config.project.name == "demo"
+    assert config.sync.mode == "copy"
+    assert config.targets["cursor"].enabled is True
+    assert config.lint.max_always_on_tokens == 2500
+
+
+def test_load_config_defaults_to_symlink_mode(tmp_path: Path) -> None:
+    config_path = tmp_path / "rulecraft.toml"
+    config_path.write_text('schema_version = "1"\n', encoding="utf-8")
+
+    config = load_config(config_path)
+
+    assert config.sync.mode == "symlink"
+
+
+def test_load_config_rejects_unknown_fields(tmp_path: Path) -> None:
+    config_path = tmp_path / "rulecraft.toml"
+    config_path.write_text('schema_version = "1"\nunknown = true\n', encoding="utf-8")
+
+    with pytest.raises(ConfigLoadError, match="Invalid configuration"):
+        load_config(config_path)
+
+
+def test_load_config_reports_missing_file(tmp_path: Path) -> None:
+    with pytest.raises(ConfigLoadError, match="Cannot read configuration"):
+        load_config(tmp_path / "missing.toml")
+
+
+def test_load_config_reports_invalid_toml(tmp_path: Path) -> None:
+    config_path = tmp_path / "rulecraft.toml"
+    config_path.write_text("[project\n", encoding="utf-8")
+
+    with pytest.raises(ConfigLoadError, match="Invalid TOML"):
+        load_config(config_path)
+
+
+def test_load_workspace_parses_rules_and_skill_files(tmp_path: Path) -> None:
+    _write_project(tmp_path)
+    rule_path = tmp_path / ".ai" / "rules" / "backend" / "python.md"
+    rule_path.parent.mkdir(parents=True)
+    rule_path.write_text(
+        "---\n"
+        "id: python-backend\n"
+        "title: Python backend\n"
+        "description: Backend rules\n"
+        "always_apply: false\n"
+        "globs:\n  - 'src/**/*.py'\n"
+        "priority: 10\n"
+        "targets: [cursor, codex]\n"
+        "---\n"
+        "Use type annotations.\n",
+        encoding="utf-8",
+    )
+    skill_dir = tmp_path / ".ai" / "skills" / "review"
+    (skill_dir / "scripts").mkdir(parents=True)
+    (skill_dir / "SKILL.md").write_text(
+        "---\nname: review\ndescription: Review code\nversion: '0.1.0'\n---\n# Review\n",
+        encoding="utf-8",
+    )
+    (skill_dir / "scripts" / "check.py").write_text("print('ok')\n", encoding="utf-8")
+
+    workspace = load_workspace(tmp_path)
+
+    assert len(workspace.rules) == 1
+    assert workspace.rules[0].id == "python-backend"
+    assert workspace.rules[0].globs == ("src/**/*.py",)
+    assert "Use type annotations." in workspace.rules[0].body
+    assert len(workspace.skills) == 1
+    assert workspace.skills[0].name == "review"
+    assert workspace.skills[0].extra_files == (skill_dir / "scripts" / "check.py",)
+    assert len(workspace.skills[0].content_hash) == 64
+
+
+def test_load_workspace_rejects_duplicate_rule_ids(tmp_path: Path) -> None:
+    _write_project(tmp_path)
+    rules_root = tmp_path / ".ai" / "rules"
+    rules_root.mkdir(parents=True)
+    for filename in ("one.md", "two.md"):
+        (rules_root / filename).write_text(
+            "---\nid: duplicate\ntitle: Duplicate\n---\nBody\n",
+            encoding="utf-8",
+        )
+
+    with pytest.raises(AssetLoadError, match="Duplicate rule id"):
+        load_workspace(tmp_path)
+
+
+def test_load_workspace_reports_invalid_frontmatter(tmp_path: Path) -> None:
+    _write_project(tmp_path)
+    rules_root = tmp_path / ".ai" / "rules"
+    rules_root.mkdir(parents=True)
+    (rules_root / "invalid.md").write_text("No frontmatter\n", encoding="utf-8")
+
+    with pytest.raises(AssetLoadError, match="must start with YAML frontmatter"):
+        load_workspace(tmp_path)
+
+
+def test_load_workspace_reports_invalid_yaml(tmp_path: Path) -> None:
+    _write_project(tmp_path)
+    rules_root = tmp_path / ".ai" / "rules"
+    rules_root.mkdir(parents=True)
+    (rules_root / "invalid.md").write_text("---\nid: [broken\n---\n", encoding="utf-8")
+
+    with pytest.raises(AssetLoadError, match="Invalid YAML frontmatter"):
+        load_workspace(tmp_path)
+
+
+def test_load_workspace_requires_skill_name_to_match_directory(tmp_path: Path) -> None:
+    _write_project(tmp_path)
+    skill_dir = tmp_path / ".ai" / "skills" / "folder-name"
+    skill_dir.mkdir(parents=True)
+    (skill_dir / "SKILL.md").write_text("---\nname: other-name\n---\n", encoding="utf-8")
+
+    with pytest.raises(AssetLoadError, match="must match its directory name"):
+        load_workspace(tmp_path)
+
+
+def test_load_workspace_rejects_absolute_source_dir(tmp_path: Path) -> None:
+    config_path = tmp_path / "rulecraft.toml"
+    absolute_source = tmp_path.parent.as_posix()
+    config_path.write_text(
+        f'schema_version = "1"\n[project]\nsource_dir = "{absolute_source}"\n',
+        encoding="utf-8",
+    )
+
+    with pytest.raises(ConfigLoadError, match="must be relative"):
+        load_workspace(tmp_path)
+
+
+def test_cli_displays_help() -> None:
+    result = runner.invoke(app, [])
+
+    assert result.exit_code == 0
+    assert "Manage AI coding-tool rules and skills" in result.stdout

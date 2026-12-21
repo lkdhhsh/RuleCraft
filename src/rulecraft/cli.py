@@ -1,0 +1,343 @@
+"""Initial CLI entry point."""
+
+import difflib
+import json
+import re
+from collections.abc import Sequence
+from pathlib import Path
+from typing import Literal, NoReturn
+
+import typer
+import yaml
+from rich.console import Console
+from rich.table import Table
+
+from rulecraft.adapters.registry import AdapterRegistry
+from rulecraft.core.engine import SyncEngine
+from rulecraft.core.lint import diagnostic_counts, lint_workspace, load_error_diagnostic
+from rulecraft.core.loader import load_workspace
+from rulecraft.core.models import DesiredArtifact, Diagnostic
+from rulecraft.core.planner import Planner, SyncPlan
+from rulecraft.exceptions import RuleCraftError
+
+app = typer.Typer(
+    help="Manage AI coding-tool rules and skills from a shared source.",
+    invoke_without_command=True,
+)
+
+
+@app.callback()
+def main(context: typer.Context) -> None:
+    """Show command help when no command is selected."""
+    if context.invoked_subcommand is None:
+        typer.echo(context.get_help())
+
+
+@app.command()
+def sync(
+    root: Path | None = typer.Option(  # noqa: B008
+        None, "--root", help="Project directory."
+    ),
+    target: str | None = typer.Option(None, "--target", help="Sync one enabled target."),
+    mode: Literal["auto", "copy", "symlink"] | None = typer.Option(
+        None, "--mode", help="Override the configured file synchronization mode."
+    ),
+    dry_run: bool = typer.Option(False, "--dry-run", help="Show the plan without writing."),
+    force: bool = typer.Option(False, "--force", help="Replace conflicting destination files."),
+) -> None:
+    """Generate and synchronize enabled tool configuration."""
+    console = Console()
+    try:
+        workspace = load_workspace(root or Path.cwd())
+        result = SyncEngine().sync(
+            workspace,
+            AdapterRegistry().all(),
+            targets=(target,) if target else None,
+            mode=mode,
+            force=force,
+            dry_run=dry_run,
+        )
+    except RuleCraftError as exc:
+        console.print(f"[red]Error[/red] {exc}")
+        raise typer.Exit(code=2) from exc
+
+    if not result.actions:
+        console.print("No enabled targets or artifacts to synchronize.")
+        return
+    labels = {
+        "CREATE": "green",
+        "UPDATE": "yellow",
+        "SKIP": "dim",
+        "CONFLICT": "red",
+        "DELETE": "yellow",
+    }
+    for action in result.actions:
+        console.print(
+            f"[{labels[action.action_type]}]{action.action_type:8}[/{labels[action.action_type]}] "
+            f"{action.dest_path}  {action.reason}"
+        )
+        for diagnostic in action.diagnostics:
+            color = "red" if diagnostic.level == "ERROR" else "yellow"
+            console.print(f"  [{color}]{diagnostic.level}[/{color}] {diagnostic.message}")
+    if result.dry_run:
+        console.print("Dry run complete. No files were written.")
+    if result.conflicts:
+        raise typer.Exit(code=1)
+
+
+@app.command()
+def init(
+    root: Path | None = typer.Option(None, "--root", help="Project directory."),  # noqa: B008
+    import_existing: bool = typer.Option(False, "--import", help="Import existing rule files."),  # noqa: B008
+    yes: bool = typer.Option(False, "--yes", help="Accept defaults without prompting."),  # noqa: B008
+) -> None:
+    """Create a RuleCraft project skeleton."""
+    console = Console()
+    project_root = (root or Path.cwd()).expanduser().resolve()
+    config_path = project_root / "rulecraft.toml"
+    if config_path.exists():
+        console.print(f"[red]Error[/red] Configuration already exists: {config_path}")
+        raise typer.Exit(code=2)
+    if not yes and not typer.confirm(f"Initialize RuleCraft in {project_root}?", default=True):
+        raise typer.Exit()
+    try:
+        project_root.mkdir(parents=True, exist_ok=True)
+        (project_root / ".ai" / "rules").mkdir(parents=True, exist_ok=True)
+        (project_root / ".ai" / "skills").mkdir(parents=True, exist_ok=True)
+        (project_root / ".rulecraft").mkdir(parents=True, exist_ok=True)
+        config_path.write_text(_starter_config(), encoding="utf-8")
+        ignore_path = project_root / ".gitignore"
+        ignore_line = ".rulecraft/manifest.json"
+        if not ignore_path.exists():
+            ignore_path.write_text(ignore_line + "\n", encoding="utf-8")
+        elif ignore_line not in ignore_path.read_text(encoding="utf-8").splitlines():
+            with ignore_path.open("a", encoding="utf-8", newline="\n") as ignore_file:
+                ignore_file.write(("\n" if ignore_path.stat().st_size else "") + ignore_line + "\n")
+        if import_existing:
+            imported = _import_existing(project_root)
+            console.print(f"Imported {imported} existing rule file(s).")
+    except OSError as exc:
+        console.print(f"[red]Error[/red] Cannot initialize project: {exc}")
+        raise typer.Exit(code=2) from exc
+    console.print(f"Initialized RuleCraft in {project_root}")
+
+
+@app.command()
+def status(
+    root: Path | None = typer.Option(None, "--root", help="Project directory."),  # noqa: B008
+    json_output: bool = typer.Option(False, "--json", help="Print machine-readable JSON."),  # noqa: B008
+) -> None:
+    """Show planned synchronization status without changing files."""
+    try:
+        plan = _plan(root)
+    except RuleCraftError as exc:
+        _show_error(exc)
+    if json_output:
+        Console().print_json(
+            json.dumps(
+                [
+                    {
+                        "status": action.action_type,
+                        "path": action.dest_path.as_posix(),
+                        "reason": action.reason,
+                        "owners": list(action.artifact.owners) if action.artifact else [],
+                    }
+                    for action in plan.actions
+                ],
+                ensure_ascii=False,
+            )
+        )
+    else:
+        table = Table("Status", "Path", "Details")
+        for action in plan.actions:
+            table.add_row(action.action_type, action.dest_path.as_posix(), action.reason)
+        Console().print(table)
+    if any(action.action_type == "CONFLICT" for action in plan.actions):
+        raise typer.Exit(code=1)
+
+
+@app.command()
+def diff(
+    root: Path | None = typer.Option(None, "--root", help="Project directory."),  # noqa: B008
+    target: str | None = typer.Option(None, "--target", help="Show one enabled target."),  # noqa: B008
+) -> None:
+    """Show unified diffs for artifacts that need synchronization."""
+    try:
+        plan = _plan(root, target=target)
+    except RuleCraftError as exc:
+        _show_error(exc)
+    console = Console()
+    emitted = False
+    for action in plan.actions:
+        artifact = action.artifact
+        if artifact is None or action.action_type == "SKIP":
+            continue
+        for name, old, new in _artifact_diffs(plan.root, action.dest_path, artifact):
+            diff_lines = list(
+                difflib.unified_diff(
+                    old,
+                    new,
+                    fromfile=f"a/{name}",
+                    tofile=f"b/{name}",
+                    lineterm="",
+                )
+            )
+            if diff_lines:
+                console.print("\n".join(diff_lines))
+                emitted = True
+    if not emitted:
+        console.print("No content differences found.")
+
+
+@app.command()
+def lint(
+    root: Path | None = typer.Option(None, "--root", help="Project directory."),  # noqa: B008
+    strict: bool = typer.Option(False, "--strict", help="Treat warnings as failures."),  # noqa: B008
+) -> None:
+    """Validate configuration and shared rules and skills."""
+    diagnostics: tuple[Diagnostic, ...]
+    try:
+        workspace = load_workspace(root or Path.cwd())
+    except RuleCraftError as exc:
+        diagnostics = (load_error_diagnostic(str(exc)),)
+    else:
+        diagnostics = lint_workspace(workspace)
+    console = Console()
+    if diagnostics:
+        for diagnostic in diagnostics:
+            _print_diagnostic(console, diagnostic)
+    else:
+        console.print("[green]No issues found.[/green]")
+    errors, warnings = diagnostic_counts(diagnostics)
+    console.print(f"Lint finished with {errors} error(s) and {warnings} warning(s).")
+    if errors or (strict and warnings):
+        raise typer.Exit(code=1)
+
+
+def _plan(root: Path | None, *, target: str | None = None) -> SyncPlan:
+    workspace = load_workspace(root or Path.cwd())
+    return Planner().plan(
+        workspace,
+        AdapterRegistry().all(),
+        targets=(target,) if target else None,
+    )
+
+
+def _show_error(error: RuleCraftError) -> NoReturn:
+    Console().print(f"[red]Error[/red] {error}")
+    raise typer.Exit(code=2) from error
+
+
+def _starter_config() -> str:
+    return (
+        'schema_version = "1"\n\n'
+        '[project]\nsource_dir = ".ai"\n\n'
+        '[sync]\nmode = "symlink"\nprune = true\n\n'
+        "[targets.cursor]\nenabled = true\n\n"
+        "[targets.claude]\nenabled = true\n\n"
+        "[targets.codex]\nenabled = true\n\n"
+        '[targets.antigravity]\nenabled = true\nrule_strategy = "rules_dir"\n\n'
+        "[lint]\nmax_always_on_tokens = 2500\n"
+    )
+
+
+def _import_existing(root: Path) -> int:
+    """Import legacy instruction files as shared always-on rules."""
+    rules_dir = root / ".ai" / "rules"
+    candidates = [root / "CLAUDE.md", root / "AGENTS.md"]
+    cursor_rules = root / ".cursor" / "rules"
+    if cursor_rules.is_dir():
+        candidates.extend(sorted(cursor_rules.glob("*.mdc")))
+    imported = 0
+    for source in candidates:
+        if not source.is_file():
+            continue
+        slug = re.sub(r"[^a-z0-9-]+", "-", source.stem.casefold()).strip("-") or "imported"
+        destination = rules_dir / f"imported-{slug}.md"
+        if destination.exists():
+            continue
+        body = source.read_text(encoding="utf-8")
+        metadata: dict[str, object] = {}
+        if source.suffix == ".mdc" and body.startswith("---"):
+            frontmatter_match = re.match(
+                r"\A---\s*\r?\n(?P<metadata>.*?)\r?\n---\s*(?:\r?\n|\Z)",
+                body,
+                re.DOTALL,
+            )
+            if frontmatter_match is not None:
+                parsed_metadata = yaml.safe_load(frontmatter_match.group("metadata"))
+                if isinstance(parsed_metadata, dict):
+                    metadata = parsed_metadata
+                body = body[frontmatter_match.end() :]
+        title = str(metadata.get("description") or source.stem.replace("_", " ").replace("-", " "))
+        rule_metadata: dict[str, object] = {
+            "id": f"imported-{slug}",
+            "title": f"Imported {title}",
+            "always_apply": bool(metadata.get("alwaysApply", True)),
+        }
+        if isinstance(metadata.get("globs"), (list, str)):
+            rule_metadata["globs"] = metadata["globs"]
+        frontmatter = (
+            "---\n" + yaml.safe_dump(rule_metadata, allow_unicode=True, sort_keys=False) + "---\n\n"
+        )
+        destination.write_text(frontmatter + body, encoding="utf-8")
+        imported += 1
+    return imported
+
+
+def _artifact_diffs(
+    root: Path, destination: Path, artifact: DesiredArtifact
+) -> list[tuple[str, Sequence[str], Sequence[str]]]:
+    """Build per-file line sequences for rendered and mirrored artifacts."""
+    target = root / destination
+    if artifact.content is not None:
+        expected = artifact.content.decode("utf-8", errors="replace").splitlines()
+        actual = (
+            target.read_text(encoding="utf-8", errors="replace").splitlines()
+            if target.is_file()
+            else []
+        )
+        return [(destination.as_posix(), actual, expected)]
+    source = artifact.source_path
+    if source is None:
+        return []
+    if source.is_file():
+        expected = source.read_text(encoding="utf-8", errors="replace").splitlines()
+        actual = (
+            target.read_text(encoding="utf-8", errors="replace").splitlines()
+            if target.is_file()
+            else []
+        )
+        return [(destination.as_posix(), actual, expected)]
+    result: list[tuple[str, Sequence[str], Sequence[str]]] = []
+    source_files = {path.relative_to(source) for path in source.rglob("*") if path.is_file()}
+    target_files = (
+        {path.relative_to(target) for path in target.rglob("*") if path.is_file()}
+        if target.is_dir() and not target.is_symlink()
+        else source_files
+        if target.is_symlink()
+        else set()
+    )
+    for relative in sorted(source_files | target_files, key=lambda path: path.as_posix()):
+        source_file = source / relative
+        target_file = target / relative
+        expected = (
+            source_file.read_text(encoding="utf-8", errors="replace").splitlines()
+            if source_file.is_file()
+            else []
+        )
+        actual = (
+            target_file.read_text(encoding="utf-8", errors="replace").splitlines()
+            if target_file.is_file()
+            else []
+        )
+        result.append(((destination / relative).as_posix(), actual, expected))
+    return result
+
+
+def _print_diagnostic(console: Console, diagnostic: Diagnostic) -> None:
+    color = "red" if diagnostic.level == "ERROR" else "yellow"
+    location = f" {diagnostic.path}" if diagnostic.path else ""
+    console.print(
+        f"[{color}]{diagnostic.level}[/{color}] {diagnostic.code}{location}  {diagnostic.message}"
+    )

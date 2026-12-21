@@ -1,0 +1,90 @@
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+from typer.testing import CliRunner
+
+from rulecraft.cli import app
+
+runner = CliRunner()
+
+
+def test_init_creates_config_and_manifest_ignore(tmp_path: Path) -> None:
+    result = runner.invoke(app, ["init", "--root", str(tmp_path), "--yes"])
+
+    assert result.exit_code == 0
+    assert 'mode = "symlink"' in (tmp_path / "rulecraft.toml").read_text(encoding="utf-8")
+    assert (tmp_path / ".ai" / "rules").is_dir()
+    assert (tmp_path / ".ai" / "skills").is_dir()
+    assert ".rulecraft/manifest.json" in (tmp_path / ".gitignore").read_text(encoding="utf-8")
+
+
+def test_init_imports_legacy_instruction_files(tmp_path: Path) -> None:
+    (tmp_path / "CLAUDE.md").write_text("Use focused tests.\n", encoding="utf-8")
+    cursor_rule = tmp_path / ".cursor" / "rules" / "typing.mdc"
+    cursor_rule.parent.mkdir(parents=True)
+    cursor_rule.write_text(
+        "---\ndescription: Python\nalwaysApply: false\n"
+        "globs: [src/**/*.py]\n---\nUse type hints.\n",
+        encoding="utf-8",
+    )
+
+    result = runner.invoke(app, ["init", "--root", str(tmp_path), "--yes", "--import"])
+
+    imported = tmp_path / ".ai" / "rules" / "imported-claude.md"
+    imported_cursor = tmp_path / ".ai" / "rules" / "imported-typing.md"
+    assert result.exit_code == 0
+    assert imported.is_file()
+    assert "Use focused tests." in imported.read_text(encoding="utf-8")
+    imported_cursor_text = imported_cursor.read_text(encoding="utf-8")
+    assert "Use type hints." in imported_cursor_text
+    assert "always_apply: false" in imported_cursor_text
+    assert "src/**/*.py" in imported_cursor_text
+
+
+def test_status_json_shows_create_without_writing(tmp_path: Path) -> None:
+    runner.invoke(app, ["init", "--root", str(tmp_path), "--yes"])
+
+    result = runner.invoke(app, ["status", "--root", str(tmp_path), "--json"])
+
+    assert result.exit_code == 0
+    payload = json.loads(result.stdout)
+    assert payload
+    assert all(item["status"] == "CREATE" for item in payload)
+    assert not (tmp_path / ".rulecraft" / "manifest.json").exists()
+
+
+def test_diff_shows_source_update_after_sync(tmp_path: Path) -> None:
+    runner.invoke(app, ["init", "--root", str(tmp_path), "--yes"])
+    rule = tmp_path / ".ai" / "rules" / "style.md"
+    rule.write_text("---\nid: style\ntitle: Style\n---\nUse tabs.\n", encoding="utf-8")
+    assert runner.invoke(app, ["sync", "--root", str(tmp_path), "--mode", "copy"]).exit_code == 0
+    rule.write_text("---\nid: style\ntitle: Style\n---\nUse spaces.\n", encoding="utf-8")
+
+    result = runner.invoke(app, ["diff", "--root", str(tmp_path), "--target", "claude"])
+
+    assert result.exit_code == 0
+    assert "-Use tabs." in result.stdout
+    assert "+Use spaces." in result.stdout
+
+
+def test_lint_reports_unmatched_glob_and_strict_exit_code(tmp_path: Path) -> None:
+    runner.invoke(app, ["init", "--root", str(tmp_path), "--yes"])
+    rule = tmp_path / ".ai" / "rules" / "style.md"
+    rule.write_text(
+        "---\nid: style\ntitle: Style\nglobs: [missing/**/*.py]\n---\nUse spaces.\n",
+        encoding="utf-8",
+    )
+
+    result = runner.invoke(app, ["lint", "--root", str(tmp_path), "--strict"])
+
+    assert result.exit_code == 1
+    assert "GLOB_NO_MATCH" in result.stdout
+
+
+def test_lint_reports_invalid_workspace(tmp_path: Path) -> None:
+    result = runner.invoke(app, ["lint", "--root", str(tmp_path)])
+
+    assert result.exit_code == 1
+    assert "INVALID_WORKSPACE" in result.stdout

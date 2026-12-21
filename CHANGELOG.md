@@ -1,0 +1,12 @@
+# Changelog
+
+## 0.1.0 - Unreleased
+
+Initial public release preparation.
+
+- Add shared `.ai/` configuration and typed loading for rules and skills.
+- Add Cursor, Claude Code, Codex, and Antigravity adapters.
+- Add manifest-backed synchronization with drift and conflict detection.
+- Add `init`, `sync`, `status`, `diff`, and `lint` CLI commands.
+- Add copy, symlink, and automatic fallback synchronization modes.
+- Add cross-platform CI and a Trusted Publishing workflow for PyPI.
