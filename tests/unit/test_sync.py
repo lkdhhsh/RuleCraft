@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import pytest
 from typer.testing import CliRunner
 
 from rulecraft.adapters.antigravity import AntigravityAdapter
@@ -117,6 +118,23 @@ def test_dry_run_does_not_write_files_or_manifest(tmp_path: Path) -> None:
     assert not (tmp_path / ".cursor").exists()
     assert not (tmp_path / ".rulecraft").exists()
     assert any(action.action_type == "CREATE" for action in result.actions)
+
+
+def test_sync_refuses_artifact_destination_through_symlinked_parent(tmp_path: Path) -> None:
+    _write_project(tmp_path, enabled="cursor")
+    outside = tmp_path.parent / f"{tmp_path.name}-outside"
+    outside.mkdir()
+    try:
+        (tmp_path / ".cursor").symlink_to(outside, target_is_directory=True)
+    except OSError as exc:
+        pytest.skip(f"Directory symlink creation is unavailable: {exc}")
+
+    result = SyncEngine().sync(_workspace(tmp_path), _adapters(), mode="copy")
+
+    assert result.actions
+    assert all(action.action_type == "CONFLICT" for action in result.actions)
+    assert not (outside / "rules" / "python.mdc").exists()
+    assert not (tmp_path / ".rulecraft" / "manifest.json").exists()
 
 
 def test_prune_removes_orphaned_unmodified_artifact(tmp_path: Path) -> None:

@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 
 from rulecraft.adapters.base import ToolAdapter
-from rulecraft.core.manifest import ManifestStore
+from rulecraft.core.manifest import ManifestStore, destination_is_within_root
 from rulecraft.core.models import (
     ActionType,
     DesiredArtifact,
@@ -71,11 +71,14 @@ class Planner:
                 continue
             for artifact in adapter.plan_artifacts(workspace, target_cfg):
                 destination = _normalize_destination(artifact.dest_path)
-                if destination is None:
+                if destination is None or not destination_is_within_root(root, destination):
                     conflicts[_path_key(artifact.dest_path)] = PlannedAction(
                         action_type="CONFLICT",
                         dest_path=artifact.dest_path,
-                        reason="Artifact destination must be a project-relative path without '..'.",
+                        reason=(
+                            "Artifact destination must be project-relative and resolve within "
+                            "the project root."
+                        ),
                         artifact=artifact,
                         diagnostics=artifact.diagnostics,
                     )
