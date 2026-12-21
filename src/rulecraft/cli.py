@@ -108,6 +108,7 @@ def init(
         raise typer.Exit()
     try:
         _validate_init_paths(project_root)
+        gitignore_content = _prepare_gitignore(project_root)
         prepared_imports = _prepare_imports(project_root) if import_existing else ()
         project_root.mkdir(parents=True, exist_ok=True)
         (project_root / ".ai" / "rules").mkdir(parents=True, exist_ok=True)
@@ -115,12 +116,8 @@ def init(
         (project_root / ".rulecraft").mkdir(parents=True, exist_ok=True)
         config_path.write_text(_starter_config(), encoding="utf-8")
         ignore_path = project_root / ".gitignore"
-        ignore_line = ".rulecraft/manifest.json"
-        if not ignore_path.exists():
-            ignore_path.write_text(ignore_line + "\n", encoding="utf-8")
-        elif ignore_line not in ignore_path.read_text(encoding="utf-8").splitlines():
-            with ignore_path.open("a", encoding="utf-8", newline="\n") as ignore_file:
-                ignore_file.write(("\n" if ignore_path.stat().st_size else "") + ignore_line + "\n")
+        if gitignore_content is not None:
+            ignore_path.write_text(gitignore_content, encoding="utf-8", newline="\n")
         if import_existing:
             for destination, content in prepared_imports:
                 _ensure_import_path_within_root(destination, project_root)
@@ -327,6 +324,22 @@ def _prepare_imports(root: Path) -> tuple[tuple[Path, str], ...]:
         prepared.append((destination, frontmatter + body))
         planned_destinations.add(destination)
     return tuple(prepared)
+
+
+def _prepare_gitignore(root: Path) -> str | None:
+    """Read and prepare the manifest ignore entry before initialization writes files."""
+    ignore_path = root / ".gitignore"
+    ignore_line = ".rulecraft/manifest.json"
+    if not ignore_path.exists():
+        return ignore_line + "\n"
+    try:
+        existing = ignore_path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as exc:
+        raise AssetLoadError(f"Cannot read .gitignore at {ignore_path}: {exc}") from exc
+    if ignore_line in existing.splitlines():
+        return None
+    separator = "\n" if existing and not existing.endswith(("\n", "\r")) else ""
+    return f"{existing}{separator}{ignore_line}\n"
 
 
 def _validate_init_paths(root: Path) -> None:

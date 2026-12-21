@@ -11,6 +11,7 @@ Initial public release preparation.
 - Validate imported Cursor frontmatter and generated destinations before initialization writes files.
 - Reject Cursor metadata with invalid value types during import preflight.
 - Reject initialization write targets that resolve outside the project through symlinks.
+- Validate existing `.gitignore` text before creating initialization files.
 - Prevent `diff` from reading destination files outside the project through symlinks.
 - Avoid reading external file targets while hashing synchronized directory trees.
 - Clean staged files when atomic replacement fails before destination backup.

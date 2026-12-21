@@ -21,6 +21,18 @@ def test_init_creates_config_and_manifest_ignore(tmp_path: Path) -> None:
     assert ".rulecraft/manifest.json" in (tmp_path / ".gitignore").read_text(encoding="utf-8")
 
 
+def test_init_rejects_non_utf8_gitignore_before_creating_project_files(tmp_path: Path) -> None:
+    gitignore = tmp_path / ".gitignore"
+    gitignore.write_bytes(b"existing rule \xff\n")
+
+    result = runner.invoke(app, ["init", "--root", str(tmp_path), "--yes"])
+
+    assert result.exit_code == 2
+    assert "Cannot read .gitignore" in result.stdout
+    assert not (tmp_path / "rulecraft.toml").exists()
+    assert not (tmp_path / ".ai").exists()
+
+
 def test_init_imports_legacy_instruction_files(tmp_path: Path) -> None:
     (tmp_path / "CLAUDE.md").write_text("Use focused tests.\n", encoding="utf-8")
     cursor_rule = tmp_path / ".cursor" / "rules" / "typing.mdc"
