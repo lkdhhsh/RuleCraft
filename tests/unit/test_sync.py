@@ -7,6 +7,7 @@ import pytest
 from typer.testing import CliRunner
 
 from rulecraft.adapters.antigravity import AntigravityAdapter
+from rulecraft.adapters.base import mirror_artifact
 from rulecraft.adapters.claude import ClaudeAdapter
 from rulecraft.adapters.codex import CodexAdapter
 from rulecraft.adapters.cursor import CursorAdapter
@@ -135,6 +136,45 @@ def test_sync_refuses_artifact_destination_through_symlinked_parent(tmp_path: Pa
     assert all(action.action_type == "CONFLICT" for action in result.actions)
     assert not (outside / "rules" / "python.mdc").exists()
     assert not (tmp_path / ".rulecraft" / "manifest.json").exists()
+
+
+def test_planner_does_not_read_external_symlink_inside_destination_tree(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _write_project(tmp_path, enabled="claude")
+    source = tmp_path / ".ai" / "skills" / "review"
+    source.mkdir(parents=True, exist_ok=True)
+    (source / "SKILL.md").write_text(
+        "---\nname: review\ndescription: Review code\n---\nsource skill\n", encoding="utf-8"
+    )
+    destination = tmp_path / "mirror"
+    destination.mkdir()
+    outside = tmp_path.parent / f"{tmp_path.name}-external-content.txt"
+    outside.write_text("private", encoding="utf-8")
+    try:
+        (destination / "external.txt").symlink_to(outside)
+    except OSError as exc:
+        pytest.skip(f"File symlink creation is unavailable: {exc}")
+
+    class DirectoryAdapter:
+        name = "claude"
+
+        def plan_artifacts(self, workspace, target_cfg):
+            return [mirror_artifact("mirror", "claude", source)]
+
+    original_read_bytes = Path.read_bytes
+
+    def reject_external_reads(path: Path) -> bytes:
+        if path.resolve() == outside.resolve():
+            raise AssertionError("Planner read an external symlink target")
+        return original_read_bytes(path)
+
+    monkeypatch.setattr(Path, "read_bytes", reject_external_reads)
+
+    plan = Planner().plan(_workspace(tmp_path), (DirectoryAdapter(),))
+
+    assert len(plan.actions) == 1
+    assert plan.actions[0].action_type == "CONFLICT"
 
 
 def test_prune_removes_orphaned_unmodified_artifact(tmp_path: Path) -> None:

@@ -11,6 +11,7 @@ Initial public release preparation.
 - Validate imported Cursor frontmatter and generated destinations before initialization writes files.
 - Reject initialization write targets that resolve outside the project through symlinks.
 - Prevent `diff` from reading destination files outside the project through symlinks.
+- Avoid reading external file targets while hashing synchronized directory trees.
 - Reject Windows drive-qualified destinations when reading the sync manifest.
 - Add shared `.ai/` configuration and typed loading for rules and skills.
 - Add Cursor, Claude Code, Codex, and Antigravity adapters.

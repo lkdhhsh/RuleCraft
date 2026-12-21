@@ -56,3 +56,71 @@ def test_symlink_strategy_materializes_directory_when_supported(tmp_path: Path) 
     assert mode == "symlink"
     assert destination.is_symlink()
     assert hash_path(destination) == hash_path(source)
+
+
+def test_hash_path_does_not_follow_external_file_symlink_in_directory(tmp_path: Path) -> None:
+    root = tmp_path / "project"
+    source = root / ".ai" / "skills" / "review"
+    source.mkdir(parents=True)
+    (source / "SKILL.md").write_text("skill", encoding="utf-8")
+    outside = tmp_path / "private.txt"
+    outside.write_text("private external content", encoding="utf-8")
+    try:
+        (source / "external.txt").symlink_to(outside)
+    except OSError as exc:
+        pytest.skip(f"File symlink creation is unavailable: {exc}")
+
+    digest = hash_path(source, allowed_root=root)
+
+    assert digest is not None
+    assert digest != hash_path(source)
+
+
+@pytest.mark.parametrize("target_kind", ["inside", "outside"])
+def test_hash_path_symlink_respects_allowed_root(tmp_path: Path, target_kind: str) -> None:
+    root = tmp_path / "project"
+    root.mkdir()
+    target = root / "inside.txt" if target_kind == "inside" else tmp_path / "outside.txt"
+    target.write_text("target data", encoding="utf-8")
+    link = root / "linked.txt"
+    try:
+        link.symlink_to(target)
+    except OSError as exc:
+        pytest.skip(f"File symlink creation is unavailable: {exc}")
+
+    digest = hash_path(link, allowed_root=root)
+
+    if target_kind == "inside":
+        assert digest == hash_path(target)
+    else:
+        assert digest is not None
+        assert digest == hash_path(link, allowed_root=root)
+        assert digest != hash_path(target)
+
+
+def test_hash_path_dangling_symlink_remains_stable(tmp_path: Path) -> None:
+    link = tmp_path / "missing.txt"
+    try:
+        link.symlink_to(tmp_path / "not-created.txt")
+    except OSError as exc:
+        pytest.skip(f"File symlink creation is unavailable: {exc}")
+
+    assert hash_path(link, allowed_root=tmp_path) == hash_path(link)
+
+
+def test_hash_path_rejects_external_symlink_root_without_reading_target(tmp_path: Path) -> None:
+    root = tmp_path / "project"
+    root.mkdir()
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "private.txt").write_text("private", encoding="utf-8")
+    link = root / "linked-dir"
+    try:
+        link.symlink_to(outside, target_is_directory=True)
+    except OSError as exc:
+        pytest.skip(f"Directory symlink creation is unavailable: {exc}")
+
+    digest = hash_path(link, allowed_root=root)
+
+    assert digest is not None
+    assert digest != hash_path(outside)

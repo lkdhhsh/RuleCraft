@@ -140,7 +140,7 @@ class Planner:
                 continue
             previous_item = manifest_by_key.get(key)
             previous_hash = previous_item[1].artifact_hash if previous_item else None
-            actual_hash = _actual_hash(root / artifact.dest_path)
+            actual_hash = _actual_hash(root / artifact.dest_path, root)
             action_type, reason = _desired_action(
                 previous_hash, actual_hash, artifact.expected_hash, force
             )
@@ -161,7 +161,7 @@ class Planner:
                     continue
                 if key in desired_keys:
                     continue
-                actual_hash = _actual_hash(root / destination)
+                actual_hash = _actual_hash(root / destination, root)
                 if actual_hash is None or actual_hash == entry.artifact_hash:
                     actions.append(
                         PlannedAction(
@@ -238,8 +238,8 @@ def _path_key(path: Path) -> str:
     return path.as_posix().casefold()
 
 
-def _actual_hash(path: Path) -> str | None:
+def _actual_hash(path: Path, root: Path) -> str | None:
     try:
-        return hash_path(path)
+        return hash_path(path, allowed_root=root)
     except OSError as exc:
         raise SyncError(f"Cannot inspect destination {path}: {exc}") from exc
