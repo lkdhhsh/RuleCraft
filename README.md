@@ -1,34 +1,33 @@
 # RuleCraft
 
-**One source for AI coding-tool rules and skills.** RuleCraft keeps shared instructions in `.ai/`
-and synchronizes them to Cursor, Claude Code, Codex, and Antigravity.
+[简体中文](README.zh-CN.md) · **English**
 
-**为 AI 编程工具统一管理规则与技能。** RuleCraft 将共享指令维护在 `.ai/` 中，并同步到 Cursor、Claude Code、Codex 和 Antigravity。
+**One source for AI coding-tool rules and skills.** RuleCraft keeps shared instructions in `.ai/` and synchronizes them to Cursor, Claude Code, Codex, and Antigravity.
 
-> Release preparation for `0.1.0` is in progress. / `0.1.0` 版本正在准备发布。
+> **Release status:** `0.1.0` is in preparation. Install from a local checkout until the package is published.
 
-## Features / 功能
+## Features
 
-- A single `.ai/` source for Markdown rules and Skills. / 使用单一 `.ai/` 目录维护规则和技能。
-- Built-in adapters for four coding tools. / 内置四种编程工具适配器。
-- Manifest-based drift detection and conflict protection. / 基于 Manifest 检测漂移并保护手工修改。
-- Symlink, copy, and automatic fallback strategies. / 支持符号链接、复制与自动降级策略。
-- `init`, `sync`, `status`, `diff`, and `lint` commands. / 提供初始化、同步、状态、差异和体检命令。
+- Maintain Markdown rules and Skills in a single `.ai/` source directory.
+- Synchronize content through built-in adapters for Cursor, Claude Code, Codex, and Antigravity.
+- Detect drift with a manifest and protect files that were changed manually.
+- Choose symlink, copy, or automatic fallback strategies.
+- Preview and inspect changes with `status` and `diff`, and validate assets with `lint`.
 
-## Requirements / 环境要求
+## Requirements
 
-Python 3.11 or newer. / Python 3.11 或更高版本。
+Python 3.11 or newer.
 
-## Quick start / 快速开始
+## Quick start
 
-Install from a local checkout while the `0.1.0` package is being prepared. / 发布前可从本地源码安装。
+Install RuleCraft from a local checkout:
 
 ```bash
 uv tool install .
 rulecraft init --yes
 ```
 
-Create a rule in `.ai/rules/python.md`. / 在 `.ai/rules/python.md` 中创建规则。
+Create a rule at `.ai/rules/python.md`:
 
 ```markdown
 ---
@@ -42,7 +41,7 @@ globs:
 Use type annotations and keep functions focused.
 ```
 
-Preview, inspect, and apply the synchronization plan. / 预览、检查并执行同步计划。
+Preview and inspect the synchronization plan, then apply it:
 
 ```bash
 rulecraft lint
@@ -51,24 +50,21 @@ rulecraft diff
 rulecraft sync
 ```
 
-`rulecraft init --import` imports existing `CLAUDE.md`, `AGENTS.md`, and Cursor `.mdc` files.
-Cursor `globs` and `alwaysApply` metadata are retained. / `rulecraft init --import` 可导入现有文件，并保留 Cursor 规则的 `globs` 和 `alwaysApply` 元数据。
+`rulecraft init --import` imports existing `CLAUDE.md`, `AGENTS.md`, and Cursor `.mdc` files. Cursor `globs` and `alwaysApply` metadata are retained.
 
-## Commands / 命令
+## Commands
 
-| Command / 命令 | Description / 说明 |
+| Command | Description |
 | --- | --- |
-| `rulecraft init [--yes] [--import]` | Create project config and `.ai/` directories. / 创建配置和目录 |
-| `rulecraft sync [--dry-run] [--force] [--target NAME] [--mode MODE]` | Synchronize enabled targets. / 同步启用的目标 |
-| `rulecraft status [--json]` | Show planned actions without writing. / 查看计划，不写入文件 |
-| `rulecraft diff [--target NAME]` | Show unified content differences. / 查看统一差异 |
-| `rulecraft lint [--strict]` | Check assets, globs, and the always-on token budget. / 检查资产、Glob 和 Token 预算 |
+| `rulecraft init [--yes] [--import]` | Create project configuration and `.ai/` directories. |
+| `rulecraft sync [--dry-run] [--force] [--target NAME] [--mode MODE]` | Synchronize enabled targets. |
+| `rulecraft status [--json]` | Show planned actions without writing files. |
+| `rulecraft diff [--target NAME]` | Show unified content differences. |
+| `rulecraft lint [--strict]` | Check assets, globs, and the always-on token budget. |
 
-The starter config enables all four adapters and defaults to `symlink`. Rendered aggregate files
-are written as regular files. Use `--mode auto` for copy fallback when the operating system blocks
-symlink creation. / 初始配置启用四种适配器并默认使用 `symlink`。聚合生成文件仍为普通文件。若系统禁止创建符号链接，可使用 `--mode auto` 启用复制降级。
+The starter configuration enables all four adapters and defaults to `symlink`. Rendered aggregate files are regular files. Use `--mode auto` to enable copy fallback when the operating system blocks symlink creation.
 
-## Development / 开发
+## Development
 
 ```bash
 uv sync --locked --dev
@@ -78,8 +74,8 @@ uv run ruff format --check .
 uv run mypy src/
 ```
 
-See [the architecture notes](docs/MVP_ARCHITECTURE.md) for design details. / 设计说明参见[架构文档](docs/MVP_ARCHITECTURE.md)。
+See [the architecture notes](docs/MVP_ARCHITECTURE.md) for design details.
 
-## License / 许可证
+## License
 
-MIT. See [LICENSE](LICENSE). / MIT 许可证，详见 [LICENSE](LICENSE)。
+MIT. See [LICENSE](LICENSE).
