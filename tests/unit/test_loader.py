@@ -156,6 +156,50 @@ def test_load_workspace_rejects_absolute_source_dir(tmp_path: Path) -> None:
         load_workspace(tmp_path)
 
 
+@pytest.mark.parametrize("source_dir", ["C:outside", "C:/outside"])
+def test_load_workspace_rejects_windows_drive_source_dir(tmp_path: Path, source_dir: str) -> None:
+    config_path = tmp_path / "rulecraft.toml"
+    config_path.write_text(
+        f'schema_version = "1"\n[project]\nsource_dir = "{source_dir}"\n',
+        encoding="utf-8",
+    )
+
+    with pytest.raises(ConfigLoadError, match="must be relative"):
+        load_workspace(tmp_path)
+
+
+def test_load_workspace_rejects_source_dir_parent_traversal(tmp_path: Path) -> None:
+    outside = tmp_path.parent / f"{tmp_path.name}-outside"
+    outside.mkdir()
+    config_path = tmp_path / "rulecraft.toml"
+    config_path.write_text(
+        f'schema_version = "1"\n[project]\nsource_dir = "../{outside.name}"\n',
+        encoding="utf-8",
+    )
+
+    with pytest.raises(ConfigLoadError, match="resolve within the project root"):
+        load_workspace(tmp_path)
+
+
+def test_load_workspace_rejects_source_dir_symlink_escape(tmp_path: Path) -> None:
+    outside = tmp_path.parent / f"{tmp_path.name}-outside"
+    outside.mkdir()
+    source_link = tmp_path / "shared-assets"
+    try:
+        source_link.symlink_to(outside, target_is_directory=True)
+    except OSError as exc:
+        pytest.skip(f"Directory symlink creation is unavailable: {exc}")
+
+    config_path = tmp_path / "rulecraft.toml"
+    config_path.write_text(
+        'schema_version = "1"\n[project]\nsource_dir = "shared-assets"\n',
+        encoding="utf-8",
+    )
+
+    with pytest.raises(ConfigLoadError, match="resolve within the project root"):
+        load_workspace(tmp_path)
+
+
 def test_cli_displays_help() -> None:
     result = runner.invoke(app, [])
 

@@ -6,7 +6,7 @@ import hashlib
 import re
 import tomllib
 from collections.abc import Iterable
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 from typing import Any
 
 import yaml
@@ -41,11 +41,17 @@ def load_workspace(root: Path) -> WorkspaceIR:
     """Load the project configuration and all supported ``.ai`` assets."""
     project_root = root.expanduser().resolve()
     config = load_config(project_root / "rulecraft.toml")
-    source_dir = Path(config.project.source_dir)
-    if source_dir.is_absolute():
+    source_dir_value = config.project.source_dir
+    source_dir = Path(source_dir_value)
+    if source_dir.is_absolute() or PureWindowsPath(source_dir_value).drive:
         raise ConfigLoadError("project.source_dir must be relative to the project root")
 
-    asset_root = (project_root / source_dir).resolve()
+    try:
+        asset_root = (project_root / source_dir).resolve()
+    except (OSError, RuntimeError) as exc:
+        raise ConfigLoadError(f"Cannot resolve project.source_dir: {exc}") from exc
+    if not asset_root.is_relative_to(project_root):
+        raise ConfigLoadError("project.source_dir must resolve within the project root")
     rules_root = asset_root / "rules"
     skills_root = asset_root / "skills"
     rules = _load_rules(rules_root) if rules_root.is_dir() else ()

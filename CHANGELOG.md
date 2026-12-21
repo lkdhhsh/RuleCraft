@@ -5,6 +5,7 @@
 Initial public release preparation.
 
 - Reject sync and manifest paths that escape the project through symlinked directories.
+- Reject source directories that resolve outside the project root.
 - Reject Windows drive-qualified destinations when reading the sync manifest.
 - Add shared `.ai/` configuration and typed loading for rules and skills.
 - Add Cursor, Claude Code, Codex, and Antigravity adapters.
