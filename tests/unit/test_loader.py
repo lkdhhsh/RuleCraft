@@ -249,6 +249,59 @@ def test_load_workspace_rejects_skill_attachment_symlink_escape(tmp_path: Path) 
         load_workspace(tmp_path)
 
 
+@pytest.mark.parametrize("asset_kind", ["rules", "skills"])
+def test_load_workspace_wraps_asset_directory_scan_errors(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, asset_kind: str
+) -> None:
+    _write_project(tmp_path)
+    (tmp_path / ".ai" / asset_kind).mkdir(parents=True)
+    if asset_kind == "rules":
+        original_scan = Path.rglob
+
+        def fail_rule_scan(path: Path, pattern: str):
+            if path == tmp_path / ".ai" / "rules":
+                raise PermissionError("rule directory is unreadable")
+            return original_scan(path, pattern)
+
+        monkeypatch.setattr(Path, "rglob", fail_rule_scan)
+        expected_message = "Cannot scan rule assets"
+    else:
+        original_iterdir = Path.iterdir
+
+        def fail_skill_scan(path: Path):
+            if path == tmp_path / ".ai" / "skills":
+                raise PermissionError("skill directory is unreadable")
+            return original_iterdir(path)
+
+        monkeypatch.setattr(Path, "iterdir", fail_skill_scan)
+        expected_message = "Cannot scan skill assets"
+
+    with pytest.raises(AssetLoadError, match=expected_message):
+        load_workspace(tmp_path)
+
+
+def test_load_workspace_wraps_recursive_skill_scan_errors(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _write_project(tmp_path)
+    skill_dir = tmp_path / ".ai" / "skills" / "review"
+    skill_dir.mkdir(parents=True)
+    (skill_dir / "SKILL.md").write_text(
+        "---\nname: review\ndescription: Review code\n---\n", encoding="utf-8"
+    )
+    original_scan = Path.rglob
+
+    def fail_skill_scan(path: Path, pattern: str):
+        if path == skill_dir:
+            raise PermissionError("skill contents are unreadable")
+        return original_scan(path, pattern)
+
+    monkeypatch.setattr(Path, "rglob", fail_skill_scan)
+
+    with pytest.raises(AssetLoadError, match="Cannot scan skill assets"):
+        load_workspace(tmp_path)
+
+
 def test_cli_displays_help() -> None:
     result = runner.invoke(app, [])
 

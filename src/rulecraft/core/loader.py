@@ -66,8 +66,12 @@ def load_workspace(root: Path) -> WorkspaceIR:
 
 def _load_rules(rules_root: Path, project_root: Path) -> tuple[RuleDoc, ...]:
     _ensure_asset_path_within_root(rules_root, project_root, "rule")
+    try:
+        rule_paths = sorted(rules_root.rglob("*.md"))
+    except OSError as exc:
+        raise AssetLoadError(f"Cannot scan rule assets in {rules_root}: {exc}") from exc
     rules: list[RuleDoc] = []
-    for path in sorted(rules_root.rglob("*.md")):
+    for path in rule_paths:
         _ensure_asset_path_within_root(path, project_root, "rule")
         raw_bytes = _read_bytes(path, "rule")
         text = _decode(raw_bytes, path, "rule")
@@ -84,13 +88,20 @@ def _load_rules(rules_root: Path, project_root: Path) -> tuple[RuleDoc, ...]:
 
 def _load_skills(skills_root: Path, project_root: Path) -> tuple[SkillDoc, ...]:
     _ensure_asset_path_within_root(skills_root, project_root, "skill")
+    try:
+        skill_dirs = sorted(path for path in skills_root.iterdir() if path.is_dir())
+    except OSError as exc:
+        raise AssetLoadError(f"Cannot scan skill assets in {skills_root}: {exc}") from exc
     skills: list[SkillDoc] = []
-    for skill_dir in sorted(path for path in skills_root.iterdir() if path.is_dir()):
+    for skill_dir in skill_dirs:
         _ensure_asset_path_within_root(skill_dir, project_root, "skill")
         entry_file = skill_dir / "SKILL.md"
         if not entry_file.is_file():
             continue
-        file_paths = tuple(sorted(path for path in skill_dir.rglob("*") if path.is_file()))
+        try:
+            file_paths = tuple(sorted(path for path in skill_dir.rglob("*") if path.is_file()))
+        except OSError as exc:
+            raise AssetLoadError(f"Cannot scan skill assets in {skill_dir}: {exc}") from exc
         for path in file_paths:
             _ensure_asset_path_within_root(path, project_root, "skill")
         hash_builder = hashlib.sha256()

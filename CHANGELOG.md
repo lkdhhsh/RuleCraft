@@ -16,6 +16,7 @@ Initial public release preparation.
 - Clean staged files when atomic replacement fails before destination backup.
 - Report rendered artifact write failures as sync errors and clean their temporary files.
 - Clean temporary manifest files when serialization or disk flush fails.
+- Convert asset directory scan failures into user-facing load errors.
 - Reject Windows drive-qualified destinations when reading the sync manifest.
 - Add shared `.ai/` configuration and typed loading for rules and skills.
 - Add Cursor, Claude Code, Codex, and Antigravity adapters.
