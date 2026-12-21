@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 import pytest
@@ -20,6 +21,55 @@ def test_copy_strategy_replaces_existing_file_atomically(tmp_path: Path) -> None
     assert mode == "copy"
     assert destination.read_text(encoding="utf-8") == "new"
     assert list(tmp_path.glob("*.bak")) == []
+
+
+def test_replace_path_cleans_staged_file_when_backup_move_fails(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    destination = tmp_path / "generated.md"
+    destination.write_text("old", encoding="utf-8")
+    staged = tmp_path / ".generated-staged.tmp"
+    staged.write_text("new", encoding="utf-8")
+
+    def fail_replace(source: Path, target: Path) -> None:
+        raise OSError("destination is locked")
+
+    monkeypatch.setattr("rulecraft.fs.strategy.os.replace", fail_replace)
+
+    with pytest.raises(OSError, match="destination is locked"):
+        SyncStrategy()._replace_path(destination, staged)
+
+    assert destination.read_text(encoding="utf-8") == "old"
+    assert not staged.exists()
+    assert not list(tmp_path.glob("*.bak"))
+
+
+def test_replace_path_restores_backup_when_staged_move_fails(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    destination = tmp_path / "generated.md"
+    destination.write_text("old", encoding="utf-8")
+    staged = tmp_path / ".generated-staged.tmp"
+    staged.write_text("new", encoding="utf-8")
+    original_replace = os.replace
+    calls = 0
+
+    def fail_staged_move(source: Path, target: Path) -> None:
+        nonlocal calls
+        calls += 1
+        if calls == 2:
+            raise OSError("staged move failed")
+        original_replace(source, target)
+
+    monkeypatch.setattr("rulecraft.fs.strategy.os.replace", fail_staged_move)
+
+    with pytest.raises(OSError, match="staged move failed"):
+        SyncStrategy()._replace_path(destination, staged)
+
+    assert calls == 3
+    assert destination.read_text(encoding="utf-8") == "old"
+    assert not staged.exists()
+    assert not list(tmp_path.glob("*.bak"))
 
 
 def test_auto_strategy_falls_back_to_copy(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

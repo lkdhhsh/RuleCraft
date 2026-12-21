@@ -85,14 +85,16 @@ class SyncStrategy:
     def _replace_path(self, destination: Path, staged: Path) -> None:
         backup_path = destination.parent / f".{destination.name}-{uuid.uuid4().hex}.bak"
         had_destination = destination.exists() or destination.is_symlink()
-        if had_destination:
-            os.replace(destination, backup_path)
         try:
+            if had_destination:
+                os.replace(destination, backup_path)
             os.replace(staged, destination)
         except OSError:
-            if had_destination and (backup_path.exists() or backup_path.is_symlink()):
-                os.replace(backup_path, destination)
-            self._remove_staging_path(staged)
+            try:
+                if had_destination and (backup_path.exists() or backup_path.is_symlink()):
+                    os.replace(backup_path, destination)
+            finally:
+                self._remove_staging_path(staged)
             raise
         if had_destination:
             self._remove_staging_path(backup_path)
