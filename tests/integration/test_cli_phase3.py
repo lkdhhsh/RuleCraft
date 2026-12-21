@@ -79,6 +79,29 @@ def test_init_import_rejects_cursor_rules_directory_symlink_outside_project(tmp_
     assert not (tmp_path / "rulecraft.toml").exists()
 
 
+@pytest.mark.parametrize("link_name", [".gitignore", ".ai"])
+def test_init_rejects_write_path_symlink_outside_project(tmp_path: Path, link_name: str) -> None:
+    outside = tmp_path.parent / f"{tmp_path.name}-outside-init-{link_name.replace('.', '-')}"
+    if link_name == ".gitignore":
+        outside.write_text("keep this file unchanged\n", encoding="utf-8")
+    else:
+        outside.mkdir()
+    try:
+        (tmp_path / link_name).symlink_to(outside, target_is_directory=link_name == ".ai")
+    except OSError as exc:
+        pytest.skip(f"Symlink creation is unavailable: {exc}")
+
+    result = runner.invoke(app, ["init", "--root", str(tmp_path), "--yes"])
+
+    assert result.exit_code == 2
+    assert "Initialization path escapes the project root" in result.stdout
+    assert not (tmp_path / "rulecraft.toml").exists()
+    if link_name == ".gitignore":
+        assert outside.read_text(encoding="utf-8") == "keep this file unchanged\n"
+    else:
+        assert list(outside.iterdir()) == []
+
+
 def test_status_json_shows_create_without_writing(tmp_path: Path) -> None:
     runner.invoke(app, ["init", "--root", str(tmp_path), "--yes"])
 

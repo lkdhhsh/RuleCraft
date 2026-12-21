@@ -95,12 +95,18 @@ def init(
     console = Console()
     project_root = (root or Path.cwd()).expanduser().resolve()
     config_path = project_root / "rulecraft.toml"
+    try:
+        _validate_init_paths(project_root)
+    except RuleCraftError as exc:
+        console.print(f"[red]Error[/red] Cannot initialize project: {exc}")
+        raise typer.Exit(code=2) from exc
     if config_path.exists():
         console.print(f"[red]Error[/red] Configuration already exists: {config_path}")
         raise typer.Exit(code=2)
     if not yes and not typer.confirm(f"Initialize RuleCraft in {project_root}?", default=True):
         raise typer.Exit()
     try:
+        _validate_init_paths(project_root)
         if import_existing:
             _validate_import_sources(project_root)
         project_root.mkdir(parents=True, exist_ok=True)
@@ -298,6 +304,25 @@ def _validate_import_sources(root: Path) -> None:
         candidates.extend(sorted(cursor_rules.glob("*.mdc")))
     for source in candidates:
         _ensure_import_path_within_root(source, root)
+
+
+def _validate_init_paths(root: Path) -> None:
+    """Reject initialization paths that resolve outside the project before writing."""
+    paths = (
+        root / "rulecraft.toml",
+        root / ".gitignore",
+        root / ".ai",
+        root / ".ai" / "rules",
+        root / ".ai" / "skills",
+        root / ".rulecraft",
+    )
+    for path in paths:
+        try:
+            resolved_path = path.resolve()
+        except (OSError, RuntimeError) as exc:
+            raise AssetLoadError(f"Cannot resolve initialization path {path}: {exc}") from exc
+        if not resolved_path.is_relative_to(root):
+            raise AssetLoadError(f"Initialization path escapes the project root: {path}")
 
 
 def _ensure_import_path_within_root(path: Path, root: Path) -> None:
