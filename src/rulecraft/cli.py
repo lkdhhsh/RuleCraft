@@ -16,9 +16,10 @@ from rulecraft.adapters.registry import AdapterRegistry
 from rulecraft.core.engine import SyncEngine
 from rulecraft.core.lint import diagnostic_counts, lint_workspace, load_error_diagnostic
 from rulecraft.core.loader import load_workspace
+from rulecraft.core.manifest import destination_is_within_root
 from rulecraft.core.models import DesiredArtifact, Diagnostic
 from rulecraft.core.planner import Planner, SyncPlan
-from rulecraft.exceptions import AssetLoadError, RuleCraftError
+from rulecraft.exceptions import AssetLoadError, RuleCraftError, SyncError
 
 app = typer.Typer(
     help="Manage AI coding-tool rules and skills from a shared source.",
@@ -177,23 +178,26 @@ def diff(
         _show_error(exc)
     console = Console()
     emitted = False
-    for action in plan.actions:
-        artifact = action.artifact
-        if artifact is None or action.action_type == "SKIP":
-            continue
-        for name, old, new in _artifact_diffs(plan.root, action.dest_path, artifact):
-            diff_lines = list(
-                difflib.unified_diff(
-                    old,
-                    new,
-                    fromfile=f"a/{name}",
-                    tofile=f"b/{name}",
-                    lineterm="",
+    try:
+        for action in plan.actions:
+            artifact = action.artifact
+            if artifact is None or action.action_type == "SKIP":
+                continue
+            for name, old, new in _artifact_diffs(plan.root, action.dest_path, artifact):
+                diff_lines = list(
+                    difflib.unified_diff(
+                        old,
+                        new,
+                        fromfile=f"a/{name}",
+                        tofile=f"b/{name}",
+                        lineterm="",
+                    )
                 )
-            )
-            if diff_lines:
-                console.print("\n".join(diff_lines))
-                emitted = True
+                if diff_lines:
+                    console.print("\n".join(diff_lines))
+                    emitted = True
+    except RuleCraftError as exc:
+        _show_error(exc)
     if not emitted:
         console.print("No content differences found.")
 
@@ -338,6 +342,8 @@ def _artifact_diffs(
     root: Path, destination: Path, artifact: DesiredArtifact
 ) -> list[tuple[str, Sequence[str], Sequence[str]]]:
     """Build per-file line sequences for rendered and mirrored artifacts."""
+    if not destination_is_within_root(root, destination):
+        raise SyncError(f"Diff destination escapes the project root: {destination}")
     target = root / destination
     if artifact.content is not None:
         expected = artifact.content.decode("utf-8", errors="replace").splitlines()
@@ -360,16 +366,23 @@ def _artifact_diffs(
         return [(destination.as_posix(), actual, expected)]
     result: list[tuple[str, Sequence[str], Sequence[str]]] = []
     source_files = {path.relative_to(source) for path in source.rglob("*") if path.is_file()}
-    target_files = (
-        {path.relative_to(target) for path in target.rglob("*") if path.is_file()}
-        if target.is_dir() and not target.is_symlink()
-        else source_files
-        if target.is_symlink()
-        else set()
-    )
+    target_files: set[Path] = set()
+    if target.is_dir() and not target.is_symlink():
+        for path in target.rglob("*"):
+            relative = path.relative_to(target)
+            if not destination_is_within_root(root, destination / relative):
+                raise SyncError(
+                    f"Diff destination escapes the project root: {destination / relative}"
+                )
+            if path.is_file():
+                target_files.add(relative)
+    elif target.is_symlink():
+        target_files = source_files
     for relative in sorted(source_files | target_files, key=lambda path: path.as_posix()):
         source_file = source / relative
         target_file = target / relative
+        if not destination_is_within_root(root, destination / relative):
+            raise SyncError(f"Diff destination escapes the project root: {destination / relative}")
         expected = (
             source_file.read_text(encoding="utf-8", errors="replace").splitlines()
             if source_file.is_file()

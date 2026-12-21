@@ -133,6 +133,27 @@ def test_init_import_rejects_invalid_cursor_frontmatter_before_writing(tmp_path:
     assert not (tmp_path / "rulecraft.toml").exists()
 
 
+def test_diff_does_not_read_destination_through_external_symlink(tmp_path: Path) -> None:
+    assert runner.invoke(app, ["init", "--root", str(tmp_path), "--yes"]).exit_code == 0
+    (tmp_path / ".ai" / "rules" / "style.md").write_text(
+        "---\nid: style\ntitle: Style\nalways_apply: true\n---\nExpected content\n",
+        encoding="utf-8",
+    )
+    outside = tmp_path.parent / f"{tmp_path.name}-outside-cursor"
+    (outside / "rules").mkdir(parents=True)
+    (outside / "rules" / "style.mdc").write_text("Private external content\n", encoding="utf-8")
+    try:
+        (tmp_path / ".cursor").symlink_to(outside, target_is_directory=True)
+    except OSError as exc:
+        pytest.skip(f"Directory symlink creation is unavailable: {exc}")
+
+    result = runner.invoke(app, ["diff", "--root", str(tmp_path), "--target", "cursor"])
+
+    assert result.exit_code == 2
+    assert "Diff destination escapes the project root" in result.stdout
+    assert "Private external content" not in result.stdout
+
+
 def test_status_json_shows_create_without_writing(tmp_path: Path) -> None:
     runner.invoke(app, ["init", "--root", str(tmp_path), "--yes"])
 

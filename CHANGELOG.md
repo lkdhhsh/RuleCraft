@@ -10,6 +10,7 @@ Initial public release preparation.
 - Reject legacy import sources outside the project root before initialization writes files.
 - Validate imported Cursor frontmatter and generated destinations before initialization writes files.
 - Reject initialization write targets that resolve outside the project through symlinks.
+- Prevent `diff` from reading destination files outside the project through symlinks.
 - Reject Windows drive-qualified destinations when reading the sync manifest.
 - Add shared `.ai/` configuration and typed loading for rules and skills.
 - Add Cursor, Claude Code, Codex, and Antigravity adapters.
