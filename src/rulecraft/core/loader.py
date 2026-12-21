@@ -54,17 +54,21 @@ def load_workspace(root: Path) -> WorkspaceIR:
         raise ConfigLoadError("project.source_dir must resolve within the project root")
     rules_root = asset_root / "rules"
     skills_root = asset_root / "skills"
-    rules = _load_rules(rules_root) if rules_root.is_dir() else ()
-    skills = _load_skills(skills_root) if skills_root.is_dir() else ()
+    _ensure_asset_path_within_root(rules_root, project_root, "rule")
+    _ensure_asset_path_within_root(skills_root, project_root, "skill")
+    rules = _load_rules(rules_root, project_root) if rules_root.is_dir() else ()
+    skills = _load_skills(skills_root, project_root) if skills_root.is_dir() else ()
     _ensure_unique(((rule.id, rule.source_path) for rule in rules), "rule id")
     _ensure_unique(((skill.name, skill.entry_file) for skill in skills), "skill name")
 
     return WorkspaceIR(root=project_root, config=config, rules=rules, skills=skills)
 
 
-def _load_rules(rules_root: Path) -> tuple[RuleDoc, ...]:
+def _load_rules(rules_root: Path, project_root: Path) -> tuple[RuleDoc, ...]:
+    _ensure_asset_path_within_root(rules_root, project_root, "rule")
     rules: list[RuleDoc] = []
     for path in sorted(rules_root.rglob("*.md")):
+        _ensure_asset_path_within_root(path, project_root, "rule")
         raw_bytes = _read_bytes(path, "rule")
         text = _decode(raw_bytes, path, "rule")
         metadata, body = _parse_frontmatter(text, path, "rule")
@@ -78,13 +82,17 @@ def _load_rules(rules_root: Path) -> tuple[RuleDoc, ...]:
     return tuple(rules)
 
 
-def _load_skills(skills_root: Path) -> tuple[SkillDoc, ...]:
+def _load_skills(skills_root: Path, project_root: Path) -> tuple[SkillDoc, ...]:
+    _ensure_asset_path_within_root(skills_root, project_root, "skill")
     skills: list[SkillDoc] = []
     for skill_dir in sorted(path for path in skills_root.iterdir() if path.is_dir()):
+        _ensure_asset_path_within_root(skill_dir, project_root, "skill")
         entry_file = skill_dir / "SKILL.md"
         if not entry_file.is_file():
             continue
         file_paths = tuple(sorted(path for path in skill_dir.rglob("*") if path.is_file()))
+        for path in file_paths:
+            _ensure_asset_path_within_root(path, project_root, "skill")
         hash_builder = hashlib.sha256()
         for path in file_paths:
             relative_path = path.relative_to(skill_dir).as_posix().encode("utf-8")
@@ -114,6 +122,15 @@ def _load_skills(skills_root: Path) -> tuple[SkillDoc, ...]:
         except ValidationError as exc:
             raise AssetLoadError(f"Invalid skill in {entry_file}: {exc}") from exc
     return tuple(skills)
+
+
+def _ensure_asset_path_within_root(path: Path, project_root: Path, asset_kind: str) -> None:
+    try:
+        resolved_path = path.resolve()
+    except (OSError, RuntimeError) as exc:
+        raise AssetLoadError(f"Cannot resolve {asset_kind} asset at {path}: {exc}") from exc
+    if not resolved_path.is_relative_to(project_root):
+        raise AssetLoadError(f"{asset_kind.capitalize()} asset escapes the project root: {path}")
 
 
 def _parse_frontmatter(text: str, path: Path, asset_kind: str) -> tuple[dict[str, Any], str]:

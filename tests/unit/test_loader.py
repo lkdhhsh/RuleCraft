@@ -200,6 +200,55 @@ def test_load_workspace_rejects_source_dir_symlink_escape(tmp_path: Path) -> Non
         load_workspace(tmp_path)
 
 
+@pytest.mark.parametrize("asset_kind", ["rules", "skills"])
+def test_load_workspace_rejects_asset_root_symlink_escape(tmp_path: Path, asset_kind: str) -> None:
+    _write_project(tmp_path)
+    outside = tmp_path.parent / f"{tmp_path.name}-outside-{asset_kind}"
+    outside.mkdir()
+    asset_root = tmp_path / ".ai" / asset_kind
+    asset_root.parent.mkdir(parents=True)
+    try:
+        asset_root.symlink_to(outside, target_is_directory=True)
+    except OSError as exc:
+        pytest.skip(f"Directory symlink creation is unavailable: {exc}")
+
+    with pytest.raises(AssetLoadError, match="escapes the project root"):
+        load_workspace(tmp_path)
+
+
+def test_load_workspace_rejects_rule_file_symlink_escape(tmp_path: Path) -> None:
+    _write_project(tmp_path)
+    rules_root = tmp_path / ".ai" / "rules"
+    rules_root.mkdir(parents=True)
+    outside_rule = tmp_path.parent / f"{tmp_path.name}-outside-rule.md"
+    outside_rule.write_text("---\nid: outside\ntitle: Outside\n---\n", encoding="utf-8")
+    try:
+        (rules_root / "outside.md").symlink_to(outside_rule)
+    except OSError as exc:
+        pytest.skip(f"File symlink creation is unavailable: {exc}")
+
+    with pytest.raises(AssetLoadError, match="escapes the project root"):
+        load_workspace(tmp_path)
+
+
+def test_load_workspace_rejects_skill_attachment_symlink_escape(tmp_path: Path) -> None:
+    _write_project(tmp_path)
+    skill_dir = tmp_path / ".ai" / "skills" / "review"
+    skill_dir.mkdir(parents=True)
+    (skill_dir / "SKILL.md").write_text(
+        "---\nname: review\ndescription: Review code\n---\n", encoding="utf-8"
+    )
+    outside_file = tmp_path.parent / f"{tmp_path.name}-outside-attachment.txt"
+    outside_file.write_text("external data\n", encoding="utf-8")
+    try:
+        (skill_dir / "attachment.txt").symlink_to(outside_file)
+    except OSError as exc:
+        pytest.skip(f"File symlink creation is unavailable: {exc}")
+
+    with pytest.raises(AssetLoadError, match="escapes the project root"):
+        load_workspace(tmp_path)
+
+
 def test_cli_displays_help() -> None:
     result = runner.invoke(app, [])
 
