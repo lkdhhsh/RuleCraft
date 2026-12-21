@@ -81,10 +81,10 @@ class ManifestStore:
                 suffix=".tmp",
                 delete=False,
             ) as temporary_file:
+                temporary_path = Path(temporary_file.name)
                 temporary_file.write(serialized)
                 temporary_file.flush()
                 os.fsync(temporary_file.fileno())
-                temporary_path = Path(temporary_file.name)
             os.replace(temporary_path, self.path)
         except OSError as exc:
             if temporary_path is not None:

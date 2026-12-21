@@ -98,3 +98,17 @@ def test_manifest_write_rejects_symlinked_manifest_directory(tmp_path: Path) -> 
         ManifestStore(tmp_path).write({})
 
     assert list(outside.iterdir()) == []
+
+
+def test_manifest_write_cleans_temporary_file_when_fsync_fails(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def fail_fsync(file_descriptor: int) -> None:
+        raise OSError("disk flush failed")
+
+    monkeypatch.setattr("rulecraft.core.manifest.os.fsync", fail_fsync)
+
+    with pytest.raises(ManifestError, match="Cannot write manifest"):
+        ManifestStore(tmp_path).write({})
+
+    assert not list((tmp_path / ".rulecraft").glob(".manifest-*.tmp"))
