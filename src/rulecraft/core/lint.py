@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterable
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 
 from rulecraft.core.models import Diagnostic, WorkspaceIR
 
@@ -51,7 +51,11 @@ def lint_workspace(workspace: WorkspaceIR) -> tuple[Diagnostic, ...]:
     for rule in workspace.rules:
         for pattern in rule.globs:
             normalized = pattern.replace("\\", "/")
-            if normalized.startswith("/") or ".." in Path(normalized).parts:
+            if (
+                normalized.startswith("/")
+                or PureWindowsPath(normalized).drive
+                or ".." in Path(normalized).parts
+            ):
                 diagnostics.append(
                     Diagnostic(
                         level="ERROR",

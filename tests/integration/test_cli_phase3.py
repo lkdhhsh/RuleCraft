@@ -249,6 +249,23 @@ def test_lint_reports_unmatched_glob_and_strict_exit_code(tmp_path: Path) -> Non
     assert "GLOB_NO_MATCH" in result.stdout
 
 
+@pytest.mark.parametrize("pattern", ["C:/outside/**/*.py", "C:outside/**/*.py"])
+def test_lint_rejects_windows_drive_qualified_glob(tmp_path: Path, pattern: str) -> None:
+    assert runner.invoke(app, ["init", "--root", str(tmp_path), "--yes"]).exit_code == 0
+    rule = tmp_path / ".ai" / "rules" / "style.md"
+    rule.write_text(
+        f'---\nid: style\ntitle: Style\nglobs: ["{pattern}"]\n---\nUse spaces.\n',
+        encoding="utf-8",
+    )
+
+    result = runner.invoke(app, ["lint", "--root", str(tmp_path)])
+
+    assert result.exit_code == 1
+    assert "INVALID_GLOB" in result.stdout
+    assert "project-relative" in result.stdout
+    assert "Traceback" not in result.stdout
+
+
 def test_lint_reports_invalid_workspace(tmp_path: Path) -> None:
     result = runner.invoke(app, ["lint", "--root", str(tmp_path)])
 
