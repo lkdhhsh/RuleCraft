@@ -15,7 +15,7 @@ concurrency:
 
 jobs:
   audit:
-    name: Dependency audit
+    name: Audit locked dependencies
     runs-on: ubuntu-latest
     steps:
       - name: Check out source
@@ -31,8 +31,8 @@ jobs:
           enable-cache: true
           python-version: "3.12"
 
-      - name: Export runtime requirements
-        run: uv export --locked --no-dev --no-emit-project --format requirements.txt --output-file audit-requirements.txt
+      - name: Export locked requirements
+        run: uv export --locked --no-emit-project --format requirements.txt --output-file audit-requirements.txt
 
       - name: Audit locked dependencies
         run: uvx --from pip-audit pip-audit -r audit-requirements.txt --strict
