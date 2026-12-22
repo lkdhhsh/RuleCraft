@@ -9,6 +9,7 @@ import tomllib
 from pathlib import Path
 
 TAG_PATTERN = re.compile(r"v[0-9]+\.[0-9]+\.[0-9]+(?:a[0-9]+|b[0-9]+|rc[0-9]+)?")
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
 
 
 def main() -> int:
@@ -17,7 +18,7 @@ def main() -> int:
         print(f"Invalid release tag: {tag}", file=sys.stderr)
         return 1
 
-    project = tomllib.loads(Path("pyproject.toml").read_text(encoding="utf-8"))
+    project = tomllib.loads((PROJECT_ROOT / "pyproject.toml").read_text(encoding="utf-8"))
     version = project["project"]["version"]
     if tag[1:] != version:
         print(f"Tag {tag} does not match project version {version}", file=sys.stderr)

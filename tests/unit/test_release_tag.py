@@ -13,12 +13,12 @@ PROJECT_VERSION = tomllib.loads((PROJECT_ROOT / "pyproject.toml").read_text(enco
 ]["version"]
 
 
-def _check_tag(tag: str) -> subprocess.CompletedProcess[str]:
+def _check_tag(tag: str, *, cwd: Path = PROJECT_ROOT) -> subprocess.CompletedProcess[str]:
     environment = os.environ.copy()
     environment["RELEASE_TAG"] = tag
     return subprocess.run(
         [sys.executable, str(SCRIPT)],
-        cwd=PROJECT_ROOT,
+        cwd=cwd,
         env=environment,
         capture_output=True,
         check=False,
@@ -47,3 +47,9 @@ def test_release_tag_must_have_supported_version_format() -> None:
 
     assert result.returncode == 1
     assert "Invalid release tag" in result.stderr
+
+
+def test_release_tag_checker_does_not_depend_on_current_directory(tmp_path: Path) -> None:
+    result = _check_tag(f"v{PROJECT_VERSION}", cwd=tmp_path)
+
+    assert result.returncode == 0
