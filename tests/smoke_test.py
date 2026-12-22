@@ -68,6 +68,13 @@ def _check_artifact(path: Path, expected_version: str) -> None:
     else:
         with tarfile.open(path, "r:gz") as archive:
             members = archive.getmembers()
+            member_names = [member.name for member in members]
+            excluded_prefixes = ("/.github/", "/docs/", "/scripts/", "/tests/")
+            if any(
+                any(prefix in name for prefix in excluded_prefixes) or name.endswith("/uv.lock")
+                for name in member_names
+            ):
+                raise RuntimeError("The source archive contains files excluded from distribution")
             metadata_member = next(
                 member for member in members if member.name.endswith("/PKG-INFO")
             )

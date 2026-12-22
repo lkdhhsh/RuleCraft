@@ -14,6 +14,33 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  audit:
+    name: Dependency audit
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install uv and Python
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: latest-known
+          require-checksums: true
+          enable-cache: true
+          python-version: "3.12"
+
+      - name: Export runtime requirements
+        run: uv export --locked --no-dev --no-emit-project --format requirements.txt --output-file audit-requirements.txt
+
+      - name: Audit locked dependencies
+        run: uvx --from pip-audit pip-audit -r audit-requirements.txt --strict
+
+      - name: Remove temporary requirements
+        if: always()
+        run: rm -f audit-requirements.txt
+
   test:
     name: Python ${{ matrix.python-version }} on ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
