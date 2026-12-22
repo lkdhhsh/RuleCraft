@@ -89,6 +89,13 @@ uv run mypy src/
 
 设计细节请参阅[架构说明](docs/MVP_ARCHITECTURE.md)。
 
+Windows 上使用 Python 3.11 且项目路径含中文等非 ASCII 字符时，如果 Python 启动时报 `.pth` 文件 `UnicodeDecodeError`，可改用非 editable 安装。之后在工具命令中加 `--no-sync`，避免 uv 重新生成 editable 安装：
+
+```bash
+uv sync --locked --dev --no-editable
+uv run --no-sync pytest --cov=rulecraft --cov-fail-under=85
+```
+
 ## 许可证
 
 MIT，详见 [LICENSE](LICENSE)。

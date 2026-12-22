@@ -89,6 +89,13 @@ uv run mypy src/
 
 See [the architecture notes](docs/MVP_ARCHITECTURE.md) for design details.
 
+On Windows with Python 3.11, a project path containing non-ASCII characters can cause a `.pth` `UnicodeDecodeError` at Python startup. If this happens, use a non-editable install, then pass `--no-sync` to tool commands so uv does not recreate the editable install:
+
+```bash
+uv sync --locked --dev --no-editable
+uv run --no-sync pytest --cov=rulecraft --cov-fail-under=85
+```
+
 ## License
 
 MIT. See [LICENSE](LICENSE).
