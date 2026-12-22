@@ -17,6 +17,9 @@ uv run ruff format --check .
 uv run mypy src/
 ```
 
+CI runs the full Python 3.11–3.13 matrix on Ubuntu and Windows, plus a representative Python 3.12
+job on macOS to keep hosted-runner wait times predictable.
+
 ## Releases
 
 The `v0.1.0` release follows [`docs/release-checklist.md`](docs/release-checklist.md). After that
