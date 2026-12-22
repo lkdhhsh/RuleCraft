@@ -214,15 +214,24 @@ def test_cli_sync_returns_conflict_exit_code(tmp_path: Path) -> None:
     first = runner.invoke(app, ["sync", "--root", str(tmp_path), "--mode", "copy"])
     (tmp_path / "CLAUDE.md").write_text("manual edit\n", encoding="utf-8")
 
-    second = runner.invoke(app, ["sync", "--root", str(tmp_path), "--mode", "copy"])
+    second = runner.invoke(
+        app, ["sync", "--root", str(tmp_path), "--target", "claude", "--mode", "copy"]
+    )
     diff = runner.invoke(app, ["diff", "--root", str(tmp_path)])
-    forced = runner.invoke(app, ["sync", "--root", str(tmp_path), "--mode", "copy", "--force"])
+    forced = runner.invoke(
+        app,
+        ["sync", "--root", str(tmp_path), "--target", "claude", "--mode", "copy", "--force"],
+    )
 
     assert first.exit_code == 0
     assert second.exit_code == 1
     assert "CONFLICT" in second.stdout
     assert "rulecraft diff" in second.stdout
-    assert "rulecraft sync --force" in second.stdout
+    assert "Repeat any" in second.stdout
+    assert "`--root`" in second.stdout
+    assert "`--target`" in second.stdout
+    assert "`--mode`" in second.stdout
+    assert "`--force`" in second.stdout
     assert diff.exit_code == 0
     assert "manual edit" in diff.stdout
     assert forced.exit_code == 0

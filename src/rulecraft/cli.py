@@ -85,8 +85,9 @@ def sync(
     if result.conflicts:
         console.print(
             "Resolve conflicts by reviewing `rulecraft diff`. "
+            "Repeat any `--root`, `--target`, or `--mode` options used for this sync. "
             "After confirming that overwriting manual changes is intended, "
-            "rerun `rulecraft sync --force`."
+            "rerun `rulecraft sync` with those same options plus `--force`."
         )
         raise typer.Exit(code=1)
 
