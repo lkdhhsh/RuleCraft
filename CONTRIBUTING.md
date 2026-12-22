@@ -31,3 +31,10 @@ Release Please uses the repository's default `GITHUB_TOKEN`. GitHub Actions will
 workflow from events created by that token, so the generated release pull request does not receive
 automatic CI checks. Review its small generated diff before merge and rely on CI for the resulting
 `main` commit before creating a release tag.
+
+## Dependency updates
+
+Dependabot checks the `uv` dependencies and GitHub Actions weekly. Minor and patch updates are
+grouped by ecosystem to keep review volume manageable. Major updates remain separate so their
+compatibility impact is clear. Dependency update commits use the `chore` type and do not create a
+package release. Merge an update only after the normal CI matrix and dependency audit pass.
