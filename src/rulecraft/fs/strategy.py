@@ -17,7 +17,12 @@ class SyncStrategy:
 
     def materialize(self, artifact: DesiredArtifact, destination: Path, mode: SyncMode) -> SyncMode:
         """Write one artifact and return the effective materialization mode."""
-        destination.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            destination.parent.mkdir(parents=True, exist_ok=True)
+        except OSError as exc:
+            raise SyncError(
+                f"Cannot create destination directory for {destination}: {exc}"
+            ) from exc
         if artifact.kind == "rendered":
             if artifact.content is None:
                 raise SyncError(f"Rendered artifact has no content: {artifact.dest_path}")
@@ -46,10 +51,13 @@ class SyncStrategy:
 
     def remove(self, destination: Path) -> None:
         """Remove a managed file, directory, or symlink."""
-        if destination.is_symlink() or destination.is_file():
-            destination.unlink(missing_ok=True)
-        elif destination.is_dir():
-            shutil.rmtree(destination)
+        try:
+            if destination.is_symlink() or destination.is_file():
+                destination.unlink(missing_ok=True)
+            elif destination.is_dir():
+                shutil.rmtree(destination)
+        except OSError as exc:
+            raise SyncError(f"Cannot remove managed artifact at {destination}: {exc}") from exc
 
     def _replace_with_file(self, destination: Path, content: bytes) -> None:
         temporary_path: Path | None = None

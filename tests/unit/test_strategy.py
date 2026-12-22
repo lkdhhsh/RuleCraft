@@ -91,6 +91,48 @@ def test_rendered_file_write_failure_cleans_staging_and_preserves_destination(
     assert not list(tmp_path.glob(".generated.md-*.tmp"))
 
 
+def test_materialize_wraps_destination_directory_creation_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    destination = tmp_path / "blocked" / "generated.md"
+    artifact = rendered_artifact("blocked/generated.md", "test", "new")
+    original_mkdir = Path.mkdir
+
+    def fail_destination_parent(
+        path: Path, mode: int = 0o777, parents: bool = False, exist_ok: bool = False
+    ) -> None:
+        if path == destination.parent:
+            raise PermissionError("access denied")
+        original_mkdir(path, mode=mode, parents=parents, exist_ok=exist_ok)
+
+    monkeypatch.setattr(Path, "mkdir", fail_destination_parent)
+
+    with pytest.raises(SyncError, match="Cannot create destination directory.*access denied"):
+        SyncStrategy().materialize(artifact, destination, "copy")
+
+    assert not destination.parent.exists()
+
+
+def test_remove_wraps_filesystem_error_for_managed_artifact(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    destination = tmp_path / "managed.md"
+    destination.write_text("managed content", encoding="utf-8")
+    original_unlink = Path.unlink
+
+    def fail_destination_unlink(path: Path, missing_ok: bool = False) -> None:
+        if path == destination:
+            raise PermissionError("access denied")
+        original_unlink(path, missing_ok=missing_ok)
+
+    monkeypatch.setattr(Path, "unlink", fail_destination_unlink)
+
+    with pytest.raises(SyncError, match="Cannot remove managed artifact.*access denied"):
+        SyncStrategy().remove(destination)
+
+    assert destination.read_text(encoding="utf-8") == "managed content"
+
+
 def test_auto_strategy_falls_back_to_copy(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     source = tmp_path / "source"
     source.mkdir()
