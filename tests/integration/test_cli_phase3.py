@@ -266,6 +266,47 @@ def test_lint_rejects_windows_drive_qualified_glob(tmp_path: Path, pattern: str)
     assert "Traceback" not in result.stdout
 
 
+def test_lint_does_not_count_glob_symlink_escaping_project_root(tmp_path: Path) -> None:
+    assert runner.invoke(app, ["init", "--root", str(tmp_path), "--yes"]).exit_code == 0
+    rule = tmp_path / ".ai" / "rules" / "style.md"
+    rule.write_text(
+        "---\nid: style\ntitle: Style\nglobs: [linked.py]\n---\nUse spaces.\n",
+        encoding="utf-8",
+    )
+    outside_file = tmp_path.parent / f"{tmp_path.name}-outside.py"
+    outside_file.write_text("external content\n", encoding="utf-8")
+    link = tmp_path / "linked.py"
+    try:
+        link.symlink_to(outside_file)
+    except OSError as exc:
+        pytest.skip(f"Symlink creation is unavailable: {exc}")
+
+    result = runner.invoke(app, ["lint", "--root", str(tmp_path)])
+
+    assert result.exit_code == 0
+    assert "GLOB_NO_MATCH" in result.stdout
+
+
+def test_lint_counts_glob_symlink_resolving_inside_project_root(tmp_path: Path) -> None:
+    assert runner.invoke(app, ["init", "--root", str(tmp_path), "--yes"]).exit_code == 0
+    rule = tmp_path / ".ai" / "rules" / "style.md"
+    rule.write_text(
+        "---\nid: style\ntitle: Style\nglobs: [linked.py]\n---\nUse spaces.\n",
+        encoding="utf-8",
+    )
+    source_file = tmp_path / "actual.py"
+    source_file.write_text("value = 1\n", encoding="utf-8")
+    try:
+        (tmp_path / "linked.py").symlink_to(source_file)
+    except OSError as exc:
+        pytest.skip(f"Symlink creation is unavailable: {exc}")
+
+    result = runner.invoke(app, ["lint", "--root", str(tmp_path)])
+
+    assert result.exit_code == 0
+    assert "GLOB_NO_MATCH" not in result.stdout
+
+
 def test_lint_reports_invalid_workspace(tmp_path: Path) -> None:
     result = runner.invoke(app, ["lint", "--root", str(tmp_path)])
 

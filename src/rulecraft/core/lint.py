@@ -106,12 +106,19 @@ def lint_workspace(workspace: WorkspaceIR) -> tuple[Diagnostic, ...]:
 
 
 def _glob_matches(root: Path, pattern: str) -> bool:
+    resolved_root = root.resolve()
     for candidate in root.glob(pattern):
         try:
             relative = candidate.relative_to(root)
         except ValueError:
             continue
-        if not _IGNORED_PARTS.intersection(relative.parts):
+        try:
+            resolved_candidate = candidate.resolve()
+        except (OSError, RuntimeError) as exc:
+            raise ValueError(f"Cannot resolve matched path {candidate}: {exc}") from exc
+        if resolved_candidate.is_relative_to(resolved_root) and not _IGNORED_PARTS.intersection(
+            relative.parts
+        ):
             return True
     return False
 
