@@ -266,7 +266,7 @@ def _prepare_imports(root: Path) -> tuple[tuple[Path, str], ...]:
     if cursor_rules.is_dir():
         candidates.extend(sorted(cursor_rules.glob("*.mdc")))
     prepared: list[tuple[Path, str]] = []
-    planned_destinations: set[Path] = set()
+    planned_destinations: dict[Path, Path] = {}
     for source in candidates:
         _ensure_import_path_within_root(source, root)
         if not source.is_file():
@@ -274,8 +274,14 @@ def _prepare_imports(root: Path) -> tuple[tuple[Path, str], ...]:
         slug = re.sub(r"[^a-z0-9-]+", "-", source.stem.casefold()).strip("-") or "imported"
         destination = rules_dir / f"imported-{slug}.md"
         _ensure_import_path_within_root(destination, root)
-        if destination.exists() or destination.is_symlink() or destination in planned_destinations:
+        if destination.exists() or destination.is_symlink():
             continue
+        previous_source = planned_destinations.get(destination)
+        if previous_source is not None:
+            raise AssetLoadError(
+                f"Import sources {previous_source} and {source} map to the same rule file "
+                f"{destination}"
+            )
         try:
             body = source.read_text(encoding="utf-8")
         except (OSError, UnicodeDecodeError) as exc:
@@ -328,7 +334,7 @@ def _prepare_imports(root: Path) -> tuple[tuple[Path, str], ...]:
             "---\n" + yaml.safe_dump(rule_metadata, allow_unicode=True, sort_keys=False) + "---\n\n"
         )
         prepared.append((destination, frontmatter + body))
-        planned_destinations.add(destination)
+        planned_destinations[destination] = source
     return tuple(prepared)
 
 

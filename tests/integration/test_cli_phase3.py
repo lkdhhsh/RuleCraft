@@ -56,6 +56,20 @@ def test_init_imports_legacy_instruction_files(tmp_path: Path) -> None:
     assert "src/**/*.py" in imported_cursor_text
 
 
+def test_init_import_rejects_cursor_rule_name_collisions_before_writing(tmp_path: Path) -> None:
+    cursor_rules = tmp_path / ".cursor" / "rules"
+    cursor_rules.mkdir(parents=True)
+    (cursor_rules / "team-guidelines.mdc").write_text("First rule\n", encoding="utf-8")
+    (cursor_rules / "team guidelines.mdc").write_text("Second rule\n", encoding="utf-8")
+
+    result = runner.invoke(app, ["init", "--root", str(tmp_path), "--yes", "--import"])
+
+    assert result.exit_code == 2
+    assert "map to the same rule file" in result.stdout
+    assert not (tmp_path / "rulecraft.toml").exists()
+    assert not (tmp_path / ".ai" / "rules" / "imported-team-guidelines.md").exists()
+
+
 def test_init_import_rejects_legacy_file_symlink_outside_project(tmp_path: Path) -> None:
     outside_file = tmp_path.parent / f"{tmp_path.name}-outside-claude.md"
     outside_file.write_text("Private external instructions\n", encoding="utf-8")
