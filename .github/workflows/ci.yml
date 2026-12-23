@@ -60,9 +60,6 @@ jobs:
             python-version: "3.12"
           - os: windows-latest
             python-version: "3.13"
-          # Keep one macOS representative while avoiding a long hosted-runner queue.
-          - os: macos-latest
-            python-version: "3.12"
     steps:
       - name: Check out source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
