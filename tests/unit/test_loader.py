@@ -63,6 +63,22 @@ def test_load_config_reports_invalid_toml(tmp_path: Path) -> None:
         load_config(config_path)
 
 
+def test_load_workspace_reports_project_root_resolution_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    original_resolve = Path.resolve
+
+    def fail_project_root_resolution(path: Path, *args: object, **kwargs: object) -> Path:
+        if path == tmp_path:
+            raise RuntimeError("symlink loop")
+        return original_resolve(path, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "resolve", fail_project_root_resolution)
+
+    with pytest.raises(ConfigLoadError, match="Cannot resolve project root"):
+        load_workspace(tmp_path)
+
+
 def test_load_workspace_rejects_config_symlink_outside_project(tmp_path: Path) -> None:
     outside_config = tmp_path.parent / f"{tmp_path.name}-external-config.toml"
     outside_config.write_text('schema_version = "1"\n', encoding="utf-8")
