@@ -55,6 +55,23 @@ def test_load_config_reports_missing_file(tmp_path: Path) -> None:
         load_config(tmp_path / "missing.toml")
 
 
+def test_load_config_reports_path_resolution_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    config_path = tmp_path / "rulecraft.toml"
+    original_resolve = Path.resolve
+
+    def fail_config_resolution(path: Path, *args: object, **kwargs: object) -> Path:
+        if path == config_path:
+            raise OSError("permission denied")
+        return original_resolve(path, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "resolve", fail_config_resolution)
+
+    with pytest.raises(ConfigLoadError, match="Cannot resolve configuration path"):
+        load_config(config_path)
+
+
 def test_load_config_reports_invalid_toml(tmp_path: Path) -> None:
     config_path = tmp_path / "rulecraft.toml"
     config_path.write_text("[project\n", encoding="utf-8")

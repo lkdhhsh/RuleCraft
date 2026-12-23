@@ -22,7 +22,10 @@ _FRONTMATTER_PATTERN = re.compile(
 
 def load_config(path: Path) -> RuleCraftConfig:
     """Load and validate a ``rulecraft.toml`` file."""
-    config_path = path.expanduser().resolve()
+    try:
+        config_path = path.expanduser().resolve()
+    except (OSError, RuntimeError) as exc:
+        raise ConfigLoadError(f"Cannot resolve configuration path at {path}: {exc}") from exc
     try:
         with config_path.open("rb") as config_file:
             raw_config = tomllib.load(config_file)
